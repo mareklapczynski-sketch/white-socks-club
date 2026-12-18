@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Activity, FileSpreadsheet, KeyRound, LogOut, RefreshCw, TrendingUp } from 'lucide-react';
+import { FileSpreadsheet, KeyRound, LogOut, RefreshCw } from 'lucide-react';
 import {
   clearIntervalsCredentials,
   IntervalsDashboardResponse,
@@ -180,76 +180,37 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
     };
   }, [wellnessSeries]);
 
+  const fmtDate = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split('-');
+    return `${d}.${m}.${y}`;
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
-            Analiza Postępów i Intervals.icu
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Monitoruj obciążenie CTL (Forma), ATL (Zmęczenie), bilans TSB oraz historię jazd na
-            trenażerze z platformy Intervals.icu.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            onChange={handleCsvUpload}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>Importuj activities.csv</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Pobieranie...' : 'Odśwież z Intervals.icu'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Intervals.icu – połączenie kluczem API (zapisanym tylko w tej przeglądarce) */}
+    <div className="flex flex-col gap-5 lg:gap-6">
+      {/* Połączenie */}
       {intervalsData && !intervalsData.configured && (
-        <form
-          onSubmit={handleConnectIntervals}
-          className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
-        >
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-orange-600" />
+        <form onSubmit={handleConnectIntervals} className="card-vl">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="m-0 text-base font-bold flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-brand" />
               Połącz Intervals.icu kluczem API
             </h2>
-            <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
-              W Intervals.icu wejdź w <strong>Settings → Developer Settings</strong>, wygeneruj{' '}
-              <em>API Key</em> i wklej go poniżej. ID zawodnika (np.{' '}
-              <code className="font-mono text-slate-800">i12345</code>) widać w tym samym miejscu —
-              możesz zostawić puste. Klucz zapisuje się tylko w tej przeglądarce. Dane z zegarka
-              Garmin (sen, HRV, tętno spoczynkowe) trafią tu przez Intervals.icu, jeśli w jego
-              ustawieniach połączysz Garmin Connect.
+            <p className="m-0 text-sm text-ink-muted leading-relaxed max-w-3xl">
+              W Intervals.icu wejdź w <strong>Settings → Developer Settings</strong>, wygeneruj <em>API Key</em> i
+              wklej go poniżej. ID zawodnika (np. <code className="font-mono-tabular">i12345</code>) możesz zostawić
+              puste. Klucz zapisuje się tylko w tej przeglądarce. Dane z Garmina (sen, HRV, tętno) trafią tu przez
+              Intervals.icu, jeśli połączysz tam Garmin Connect.
             </p>
           </div>
-          <div className="flex flex-col md:flex-row gap-3">
+          <div className="flex flex-col md:flex-row gap-2">
             <input
               type="password"
               autoComplete="off"
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}
               placeholder="Klucz API Intervals.icu"
-              className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+              aria-label="Klucz API Intervals.icu"
+              className="md:flex-1 w-full md:w-auto h-11 px-3 rounded-[10px] border border-line-strong bg-surface text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
             />
             <input
               type="text"
@@ -257,240 +218,218 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
               value={athleteIdInput}
               onChange={(e) => setAthleteIdInput(e.target.value)}
               placeholder="ID zawodnika (opcjonalnie)"
-              className="md:w-56 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+              aria-label="ID zawodnika w Intervals.icu"
+              className="md:w-56 h-11 px-3 rounded-[10px] border border-line-strong bg-surface text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
             />
-            <button
-              type="submit"
-              disabled={connecting}
-              className="px-4 py-2 text-sm font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 whitespace-nowrap"
-            >
-              {connecting ? 'Sprawdzanie...' : 'Połącz'}
+            <button type="submit" disabled={connecting} className="btn-vl-primary !h-11 justify-center">
+              {connecting ? 'Sprawdzam…' : 'Połącz'}
             </button>
-            <a
-              href="https://intervals.icu/settings"
-              target="_blank"
-              rel="noreferrer"
-              className="px-3.5 py-2 text-sm font-medium border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap text-center"
-            >
+            <a href="https://intervals.icu/settings" target="_blank" rel="noreferrer" className="btn-vl !h-11 justify-center">
               Ustawienia Intervals.icu
             </a>
           </div>
-          {connectError && <p className="text-xs text-rose-700">{connectError}</p>}
+          {connectError && <p className="m-0 text-sm text-red-700">{connectError}</p>}
         </form>
       )}
 
       {intervalsData?.configured && (
-        <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2 text-sm text-ink-muted">
+            <span className="w-2 h-2 rounded-full bg-green-600" aria-hidden="true" />
             Połączono z Intervals.icu
             {intervalsData.athlete?.name ? (
               <>
-                {' '}jako <strong>{intervalsData.athlete.name}</strong>
+                {' '}jako <strong className="text-ink">{intervalsData.athlete.name}</strong>
               </>
             ) : null}
-            .
-          </p>
-          <button
-            type="button"
-            onClick={handleDisconnectIntervals}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Rozłącz
-          </button>
+          </span>
+          <div className="flex gap-2">
+            <button type="button" onClick={onRefresh} disabled={loading} className="btn-vl">
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              {loading ? 'Pobieram…' : 'Odśwież'}
+            </button>
+            <button type="button" onClick={handleDisconnectIntervals} className="btn-vl">
+              <LogOut className="w-4 h-4" />
+              Rozłącz
+            </button>
+          </div>
         </div>
       )}
 
       {intervalsData?.error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800">
+        <div role="alert" className="p-4 rounded-xl border border-red-200 bg-red-50 text-sm text-red-800">
           {intervalsData.error}
         </div>
       )}
 
       {csvNotice && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
+        <div role="status" className="p-3.5 rounded-xl border border-green-200 bg-green-50 text-sm text-green-800">
           {csvNotice}
         </div>
       )}
 
       {remoteFtp && remoteFtp !== profile.ftpWatts && (
-        <div className="p-4 bg-orange-50 border border-orange-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-slate-800">
-            Intervals.icu raportuje FTP <strong>{remoteFtp} W</strong>
-            {remoteWeight ? ` oraz wagę ${remoteWeight} kg` : ''} (w VeloLab ustawiono{' '}
-            {profile.ftpWatts} W).
+        <div className="p-4 rounded-xl border border-brand-line bg-brand-soft flex flex-wrap items-center justify-between gap-3">
+          <p className="m-0 text-sm">
+            Intervals.icu podaje FTP <strong>{remoteFtp} W</strong>
+            {remoteWeight ? ` i wagę ${remoteWeight} kg` : ''} — w VeloLab masz {profile.ftpWatts} W.
           </p>
           <button
             type="button"
-            onClick={() =>
-              onUpdateFtpWeightFromIntervals(remoteFtp, remoteWeight || profile.weightKg)
-            }
-            className="px-3 py-1.5 text-xs font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700"
+            onClick={() => onUpdateFtpWeightFromIntervals(remoteFtp, remoteWeight || profile.weightKg)}
+            className="btn-vl-primary"
           >
-            Zaktualizuj profil z Intervals.icu
+            Zaktualizuj profil
           </button>
         </div>
       )}
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">CTL (Kondycja)</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-sky-600">
-            {ctlVal.toFixed(1)}
+      {/* Wskaźniki */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { label: 'Fitness (CTL)', value: latestWellness ? ctlVal.toFixed(0) : '—', cls: 'text-blue-700' },
+          { label: 'Zmęczenie (ATL)', value: latestWellness ? atlVal.toFixed(0) : '—', cls: 'text-pink-700' },
+          {
+            label: 'Forma (TSB)',
+            value: !latestWellness
+              ? '—'
+              : tsbVal > 0
+                ? `+${tsbVal.toFixed(0)}`
+                : tsbVal < 0
+                  ? `−${Math.abs(tsbVal).toFixed(0)}`
+                  : '0',
+            cls: 'text-amber-700',
+          },
+          { label: 'W/kg', value: (profile.ftpWatts / Math.max(35, profile.weightKg)).toFixed(2).replace('.', ','), cls: 'text-brand-strong' },
+        ].map((k) => (
+          <div key={k.label} className="card-vl !p-4 !gap-1">
+            <span className="text-xs text-ink-muted">{k.label}</span>
+            <span className={`font-mono-tabular text-2xl font-bold ${k.cls}`}>{k.value}</span>
           </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">ATL (Zmęczenie)</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-rose-600">
-            {atlVal.toFixed(1)}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">TSB (Świeżość / Forma)</div>
-          <div
-            className={`mt-1 text-2xl font-bold font-mono-tabular ${
-              tsbVal >= 0 ? 'text-emerald-600' : 'text-amber-600'
-            }`}
-          >
-            {tsbVal > 0 ? `+${tsbVal}` : tsbVal}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">HR spoczynkowe / HRV</div>
-          <div className="mt-1 text-xl font-bold font-mono-tabular text-slate-900">
-            {latestWellness?.restingHR ?? intervalsData?.athlete?.icu_resting_hr ?? '—'} bpm ·{' '}
-            {latestWellness?.hrv ?? '—'} ms
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Aktualne W/kg</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-orange-600">
-            {(profile.ftpWatts / Math.max(35, profile.weightKg)).toFixed(2)}
-          </div>
-        </div>
+        ))}
       </div>
 
-      {/* PMC Chart */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-slate-700" />
-            <h2 className="font-display text-base font-bold text-slate-900">
-              Wykres Zarządzania Formą (CTL / ATL / TSB)
-            </h2>
-          </div>
-          <div className="flex items-center gap-4 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-slate-700">
-              <span className="w-3 h-0.5 bg-sky-600 inline-block" /> CTL (Forma)
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-700">
-              <span className="w-3 h-0.5 bg-rose-500 inline-block" /> ATL (Zmęczenie)
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-700">
-              <span className="w-3 h-0.5 bg-emerald-600 inline-block" /> TSB (Świeżość)
-            </span>
+      {/* Wykres formy */}
+      <section className="card-vl" aria-labelledby="pmc-title">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="pmc-title" className="eyebrow-vl m-0">
+            Fitness, zmęczenie i forma{wellnessSeries.length > 1 ? ` · ${wellnessSeries.length} dni` : ''}
+          </h2>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted">
+            <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-chart-ctl" />Fitness</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-chart-atl" />Zmęczenie</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-chart-tsb" />Forma</span>
           </div>
         </div>
-
         {!pmcChart ? (
-          <div className="py-12 text-center text-sm text-slate-500">
-            Brak danych obciążenia. Połącz Intervals.icu, zaimportuj plik CSV lub oznacz pierwsze
-            treningi jako ukończone w kalendarzu.
-          </div>
+          <p className="m-0 py-10 text-center text-sm text-ink-muted">
+            Brak danych obciążenia. Połącz Intervals.icu, zaimportuj plik CSV lub oznacz pierwsze treningi jako
+            ukończone w kalendarzu.
+          </p>
         ) : (
-          <svg viewBox={`0 0 ${pmcChart.w} ${pmcChart.h}`} className="w-full h-56 overflow-visible">
-            <line
-              x1={24}
-              x2={pmcChart.w - 24}
-              y1={pmcChart.zeroY}
-              y2={pmcChart.zeroY}
-              stroke="#cbd5e1"
-              strokeDasharray="4 4"
-              strokeWidth="1"
-            />
-            <path d={pmcChart.ctlPath} fill="none" stroke="#0284c7" strokeWidth="2.5" />
-            <path d={pmcChart.atlPath} fill="none" stroke="#f43f5e" strokeWidth="2" />
-            <path d={pmcChart.tsbPath} fill="none" stroke="#16a34a" strokeWidth="2" />
-            <text x={24} y={pmcChart.h - 4} fontSize="10" fill="#64748b" fontFamily="JetBrains Mono">
-              {pmcChart.firstDate}
+          <svg
+            role="img"
+            aria-label={`Wykres ${wellnessSeries.length} dni: fitness ${ctlVal.toFixed(0)}, zmęczenie ${atlVal.toFixed(0)}, forma ${tsbVal.toFixed(0)}`}
+            viewBox={`0 0 ${pmcChart.w} ${pmcChart.h}`}
+            className="w-full h-56 overflow-visible"
+          >
+            <line x1={24} x2={pmcChart.w - 24} y1={pmcChart.zeroY} y2={pmcChart.zeroY} stroke="var(--vl-line-strong)" strokeDasharray="4 4" strokeWidth="1" />
+            <path d={pmcChart.atlPath} fill="none" stroke="var(--color-chart-atl)" strokeWidth="2" />
+            <path d={pmcChart.tsbPath} fill="none" stroke="var(--color-chart-tsb)" strokeWidth="2" />
+            <path d={pmcChart.ctlPath} fill="none" stroke="var(--color-chart-ctl)" strokeWidth="2.5" />
+            <text x={24} y={pmcChart.h - 4} fontSize="11" fill="var(--vl-ink-faint)" fontFamily="JetBrains Mono">
+              {fmtDate(pmcChart.firstDate)}
             </text>
-            <text
-              x={pmcChart.w - 92}
-              y={pmcChart.h - 4}
-              fontSize="10"
-              fill="#64748b"
-              fontFamily="JetBrains Mono"
-            >
-              {pmcChart.lastDate}
+            <text x={pmcChart.w - 24} y={pmcChart.h - 4} fontSize="11" fill="var(--vl-ink-faint)" fontFamily="JetBrains Mono" textAnchor="end">
+              {fmtDate(pmcChart.lastDate)}
             </text>
           </svg>
         )}
-      </div>
+      </section>
 
-      {/* Activities Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-orange-600" />
-            <h2 className="font-display text-base font-bold text-slate-900">
-              Historia aktywności ({activities.length})
-            </h2>
-          </div>
-          <span className="text-xs text-slate-500">Trenażer & Jazdy szosowe</span>
+      {/* Aktywności */}
+      <section className="card-vl !p-0 !gap-0 overflow-hidden" aria-labelledby="acts-title">
+        <div className="px-5 py-4 lg:px-6 flex items-center justify-between gap-3 border-b border-line">
+          <h2 id="acts-title" className="eyebrow-vl m-0">Ostatnie aktywności · {activities.length}</h2>
         </div>
-
         {activities.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            Brak zarejestrowanych aktywności. Skonfiguruj połączenie z Intervals.icu lub zaimportuj
-            plik <code className="font-mono">activities.csv</code>.
-          </div>
+          <p className="m-0 p-8 text-center text-sm text-ink-muted">
+            Brak aktywności. Połącz Intervals.icu albo zaimportuj plik <code className="font-mono-tabular">activities.csv</code>.
+          </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 text-left">
-                  <th className="px-5 py-3 font-medium">Data</th>
-                  <th className="px-5 py-3 font-medium">Trening</th>
-                  <th className="px-5 py-3 font-medium">Typ</th>
-                  <th className="px-5 py-3 font-medium text-right">Czas</th>
-                  <th className="px-5 py-3 font-medium text-right">Śr. / NP (W)</th>
-                  <th className="px-5 py-3 font-medium text-right">TSS</th>
-                  <th className="px-5 py-3 font-medium text-right">Śr. HR</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activities.slice(0, 25).map((act) => (
-                  <tr key={act.id} className="hover:bg-slate-50">
-                    <td className="px-5 py-3 font-mono-tabular text-slate-600">
-                      {act.start_date_local.slice(0, 10)}
-                    </td>
-                    <td className="px-5 py-3 font-medium text-slate-900 max-w-xs truncate">
-                      {act.name}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600">
-                      {act.trainer ? 'Trenażer' : act.type}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-700">
-                      {Math.round((act.moving_time || 0) / 60)} min
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-900 font-semibold">
-                      {act.average_watts ? `${Math.round(act.average_watts)}` : '—'} /{' '}
-                      {act.icu_weighted_avg_watts ? `${Math.round(act.icu_weighted_avg_watts)}` : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-orange-700 font-semibold">
-                      {act.icu_training_load ? Math.round(act.icu_training_load) : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-600">
-                      {act.average_heartrate ? `${Math.round(act.average_heartrate)} bpm` : '—'}
-                    </td>
+          <>
+            {/* Telefon: lista */}
+            <ul className="sm:hidden m-0 p-0 list-none divide-y divide-line">
+              {activities.slice(0, 25).map((act) => (
+                <li key={act.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="m-0 text-sm font-semibold truncate">{act.name}</p>
+                    <p className="m-0 font-mono-tabular text-xs text-ink-muted">
+                      {fmtDate(act.start_date_local)} · {Math.round((act.moving_time || 0) / 60)} min
+                      {act.icu_weighted_avg_watts ? ` · NP ${Math.round(act.icu_weighted_avg_watts)} W` : ''}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono-tabular text-sm font-bold text-brand-strong">
+                    {act.icu_training_load ? Math.round(act.icu_training_load) : '—'}
+                    <span className="text-[11px] font-medium text-ink-faint"> TSS</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {/* Desktop: tabela */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] uppercase tracking-wide text-ink-faint">
+                    <th className="px-6 py-3 font-semibold">Data</th>
+                    <th className="px-3 py-3 font-semibold">Aktywność</th>
+                    <th className="px-3 py-3 font-semibold">Typ</th>
+                    <th className="px-3 py-3 font-semibold text-right">Czas</th>
+                    <th className="px-3 py-3 font-semibold text-right">Śr. / NP</th>
+                    <th className="px-3 py-3 font-semibold text-right">TSS</th>
+                    <th className="px-6 py-3 font-semibold text-right">Śr. tętno</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {activities.slice(0, 25).map((act) => (
+                    <tr key={act.id} className="border-t border-line hover:bg-surface-subtle">
+                      <td className="px-6 py-3 font-mono-tabular text-ink-muted whitespace-nowrap">{fmtDate(act.start_date_local)}</td>
+                      <td className="px-3 py-3 font-semibold max-w-xs truncate">{act.name}</td>
+                      <td className="px-3 py-3 text-ink-muted">{act.trainer ? 'Trenażer' : act.type}</td>
+                      <td className="px-3 py-3 text-right font-mono-tabular">{Math.round((act.moving_time || 0) / 60)} min</td>
+                      <td className="px-3 py-3 text-right font-mono-tabular">
+                        {act.average_watts ? Math.round(act.average_watts) : '—'} / {act.icu_weighted_avg_watts ? Math.round(act.icu_weighted_avg_watts) : '—'} W
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono-tabular font-bold text-brand-strong">
+                        {act.icu_training_load ? Math.round(act.icu_training_load) : '—'}
+                      </td>
+                      <td className="px-6 py-3 text-right font-mono-tabular text-ink-muted">
+                        {act.average_heartrate ? `${Math.round(act.average_heartrate)} bpm` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
-      </div>
+      </section>
+
+      {/* Zaawansowane */}
+      <details className="card-vl !gap-3 group">
+        <summary className="eyebrow-vl cursor-pointer list-none flex items-center justify-between">
+          Zaawansowane · import pliku activities.csv
+          <span className="text-ink-faint group-open:rotate-180 transition-transform" aria-hidden="true">▾</span>
+        </summary>
+        <p className="m-0 text-sm text-ink-muted">
+          Gdy nie chcesz łączyć konta, wczytaj eksport aktywności z Intervals.icu (plik CSV). Dane zostaną tylko w tej sesji.
+        </p>
+        <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={handleCsvUpload} className="hidden" />
+        <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-vl self-start">
+          <FileSpreadsheet className="w-4 h-4" />
+          Wczytaj plik…
+        </button>
+      </details>
     </div>
   );
 };

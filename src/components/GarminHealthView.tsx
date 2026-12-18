@@ -269,341 +269,289 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
     latest && (latest.weightKg || latest.restingHr || latest.vo2max)
   );
 
+  const fmtDate = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split('-');
+    return `${d}.${m}.${y}`;
+  };
+  const DAY_SHORT = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So'];
+  const hm = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+  const sleep7 = [...sortedLogs].filter((d) => d.sleepHours !== undefined).slice(0, 7).reverse();
+
+  const toneCls =
+    readiness.tone === 'high'
+      ? 'border-green-200 bg-green-50'
+      : readiness.tone === 'moderate'
+        ? 'border-amber-200 bg-amber-50'
+        : readiness.tone === 'low'
+          ? 'border-red-200 bg-red-50'
+          : 'border-line bg-surface';
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
-            Integracja Garmin Connect — Zdrowie i Regeneracja
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Monitoruj sen, HRV, tętno spoczynkowe, Body Battery, stres i kroki, aby precyzyjnie
-            dobierać intensywność na trenażerze.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".json,.csv,application/json,text/csv"
-            onChange={handleFileImport}
-            className="hidden"
+    <div className="flex flex-col gap-5 lg:gap-6">
+      {/* Źródła danych zdrowotnych */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-2 text-sm text-ink-muted">
+          <span
+            className={`w-2 h-2 rounded-full ${garminConnected || sortedLogs.length > 0 ? 'bg-green-600' : 'bg-slate-400'}`}
+            aria-hidden="true"
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 cursor-pointer"
-          >
-            <FileUp className="w-3.5 h-3.5" />
-            <span>Importuj plik Garmin (JSON/CSV)</span>
-          </button>
-
+          {garminConnected
+            ? 'Garmin Connect połączony'
+            : sortedLogs.length > 0
+              ? `Zapisane dni: ${sortedLogs.length} · ostatni ${fmtDate(sortedLogs[0].date)}`
+              : 'Brak danych zdrowotnych'}
+        </span>
+        <div className="flex flex-wrap gap-2">
           {intervalsGarminCandidates.length > 0 && (
-            <button
-              type="button"
-              onClick={handleImportFromIntervalsWellness}
-              disabled={syncing}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-sky-600 ${syncing ? 'animate-spin' : ''}`} />
-              <span>Zaciągnij wellness z Intervals.icu ({intervalsGarminCandidates.length} dni)</span>
+            <button type="button" onClick={handleImportFromIntervalsWellness} disabled={syncing} className="btn-vl-primary">
+              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+              Pobierz z Intervals.icu ({intervalsGarminCandidates.length} dni)
             </button>
           )}
-
           {garminConnected ? (
             <>
-              <button
-                type="button"
-                onClick={refreshGarminData}
-                disabled={syncing}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                <span>{syncing ? 'Synchronizacja...' : 'Synchronizuj Garmin'}</span>
+              <button type="button" onClick={refreshGarminData} disabled={syncing} className="btn-vl">
+                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                {syncing ? 'Synchronizuję…' : 'Synchronizuj Garmin'}
               </button>
-              <button
-                type="button"
-                onClick={handleDisconnectGarmin}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Rozłącz</span>
+              <button type="button" onClick={handleDisconnectGarmin} className="btn-vl">
+                <LogOut className="w-4 h-4" />
+                Rozłącz
               </button>
             </>
           ) : garminConfigured ? (
-            <button
-              type="button"
-              onClick={handleConnectGarmin}
-              disabled={connecting || !garminConfigured}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
-            >
-              <Link2 className="w-3.5 h-3.5" />
-              <span>{connecting ? 'Autoryzacja...' : 'Połącz konto Garmin Connect'}</span>
+            <button type="button" onClick={handleConnectGarmin} disabled={connecting} className="btn-vl">
+              <Link2 className="w-4 h-4" />
+              {connecting ? 'Autoryzacja…' : 'Połącz Garmin Connect'}
             </button>
           ) : null}
         </div>
       </div>
 
-      {/* Garmin API Setup Info if env keys not configured */}
-      {!garminConfigured && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Jak połączyć rzeczywiste dane zdrowotne z zegarka Garmin?
-            </h2>
-            <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
-              Garmin nie wydaje prywatnych kluczy API — oficjalny dostęp mają tylko zatwierdzeni
-              partnerzy biznesowi. Najprościej: w{' '}
-              <strong>Intervals.icu → Settings → Garmin Connect</strong> połącz konto i zaznacz{' '}
-              <em>Download wellness data</em>, a potem połącz Intervals.icu kluczem API w zakładce
-              Intervals.icu. Wtedy kliknij <strong>Zaciągnij wellness z Intervals.icu</strong>.
-              Możesz też zaimportować pliki{' '}
-              <code className="font-mono text-slate-800">UDSFile_*.json</code> /{' '}
-              <code className="font-mono text-slate-800">sleepData_*.json</code> /{' '}
-              <code className="font-mono text-slate-800">.csv</code> z eksportu Garmin Connect.
-            </p>
-          </div>
-          <a
-            href="https://intervals.icu/settings"
-            target="_blank"
-            rel="noreferrer"
-            className="px-3.5 py-2 text-xs font-medium border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 self-start md:self-auto"
-          >
-            Połącz w Intervals.icu
+      {!garminConfigured && intervalsGarminCandidates.length === 0 && sortedLogs.length === 0 && (
+        <div className="card-vl">
+          <h2 className="m-0 text-base font-bold">Jak dostać dane z zegarka Garmin?</h2>
+          <p className="m-0 text-sm text-ink-muted leading-relaxed max-w-3xl">
+            Garmin nie wydaje prywatnych kluczy API. Najprościej: w <strong>Intervals.icu → Settings → Garmin Connect</strong>{' '}
+            połącz konto i zaznacz <em>Download wellness data</em>, a potem połącz Intervals.icu w zakładce Trening.
+            Pojawi się tu przycisk „Pobierz z Intervals.icu”. Możesz też wczytać plik z eksportu Garmin w sekcji
+            Zaawansowane niżej.
+          </p>
+          <a href="https://intervals.icu/settings" target="_blank" rel="noreferrer" className="btn-vl self-start">
+            Otwórz ustawienia Intervals.icu
           </a>
         </div>
       )}
 
       {notice && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-medium text-emerald-900">
+        <div role="status" className="p-3.5 rounded-xl border border-green-200 bg-green-50 text-sm text-green-800">
           {notice}
         </div>
       )}
-
       {error && (
-        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-medium text-rose-900">
+        <div role="alert" className="p-3.5 rounded-xl border border-red-200 bg-red-50 text-sm text-red-800">
           {error}
         </div>
       )}
 
-      {/* Readiness Banner */}
-      <div
-        className={`rounded-xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-          readiness.tone === 'high'
-            ? 'bg-emerald-50/70 border-emerald-200'
-            : readiness.tone === 'moderate'
-              ? 'bg-amber-50/70 border-amber-200'
-              : readiness.tone === 'low'
-                ? 'bg-rose-50/70 border-rose-200'
-                : 'bg-white border-slate-200'
-        }`}
-      >
-        <div className="space-y-1">
-          <div className="text-xs font-semibold text-slate-500">
-            Ocena gotowości treningowej {latest ? `(${latest.date})` : ''}
-          </div>
-          <div className="font-display text-lg font-bold text-slate-900">{readiness.label}</div>
-          <p className="text-xs text-slate-700 max-w-3xl">{readiness.advice}</p>
+      {/* Gotowość */}
+      <section className={`rounded-[14px] border p-5 lg:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 ${toneCls}`}>
+        <div className="flex flex-col gap-1">
+          <span className="eyebrow-vl">Gotowość{latest ? ` · ${fmtDate(latest.date)}` : ''}</span>
+          <span className="font-display text-xl font-bold">{readiness.label}</span>
+          <p className="m-0 text-sm text-ink-secondary max-w-3xl">{readiness.advice}</p>
         </div>
-
         {canSyncToProfile && latest && (
           <button
             type="button"
             onClick={() =>
-              onSyncProfileMetrics({
-                weightKg: latest.weightKg,
-                restingHr: latest.restingHr,
-                vo2max: latest.vo2max,
-              })
+              onSyncProfileMetrics({ weightKg: latest.weightKg, restingHr: latest.restingHr, vo2max: latest.vo2max })
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-white border border-slate-300 text-slate-900 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="btn-vl shrink-0 !h-auto min-h-10 py-2 text-left"
           >
-            <UserCheck className="w-3.5 h-3.5 text-orange-600" />
-            <span>Zaktualizuj wagę / HR / VO2max w Profilu</span>
+            <UserCheck className="w-4 h-4 text-brand shrink-0" />
+            Przenieś do profilu<span className="hidden sm:inline">: waga, tętno, VO2max</span>
           </button>
         )}
+      </section>
+
+      {/* Wskaźniki */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        {[
+          {
+            label: 'Sen',
+            icon: <Moon className="w-4 h-4 text-indigo-500" />,
+            value: latest?.sleepHours !== undefined ? `${hm(latest.sleepHours)} h` : '—',
+            sub: latest?.sleepScore !== undefined ? `Wynik ${latest.sleepScore}/100` : latest?.deepSleepMin !== undefined ? `Głęboki ${latest.deepSleepMin} min` : '',
+          },
+          {
+            label: 'HRV (noc)',
+            icon: <Activity className="w-4 h-4 text-green-600" />,
+            value: latest?.hrvMs !== undefined ? `${latest.hrvMs} ms` : '—',
+            sub: '',
+          },
+          {
+            label: 'Tętno spocz.',
+            icon: <HeartPulse className="w-4 h-4 text-red-600" />,
+            value: latest?.restingHr !== undefined ? `${latest.restingHr} bpm` : profile.restingHr ? `${profile.restingHr} bpm` : '—',
+            sub: latest?.restingHr === undefined && profile.restingHr ? 'z profilu' : '',
+          },
+          {
+            label: 'Body Battery',
+            icon: <BatteryCharging className="w-4 h-4 text-sky-600" />,
+            value: latest?.bodyBatteryHigh !== undefined ? `${latest.bodyBatteryHigh}` : '—',
+            sub: latest?.stressAvg !== undefined ? `Stres ${latest.stressAvg}` : '',
+          },
+          {
+            label: 'Kroki',
+            icon: null,
+            value: latest?.steps !== undefined ? latest.steps.toLocaleString('pl-PL') : '—',
+            sub: `VO2max ${latest?.vo2max ?? profile.vo2max ?? '—'} · ${latest?.weightKg ?? profile.weightKg} kg`,
+          },
+        ].map((k) => (
+          <div key={k.label} className="card-vl !p-4 !gap-1">
+            <span className="flex items-center justify-between text-xs text-ink-muted">
+              {k.label}
+              {k.icon}
+            </span>
+            <span className="font-mono-tabular text-2xl font-bold">{k.value}</span>
+            {k.sub && <span className="font-mono-tabular text-xs text-ink-faint">{k.sub}</span>}
+          </div>
+        ))}
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Sen</span>
-            <Moon className="w-3.5 h-3.5 text-indigo-500" />
-          </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-slate-900">
-            {latest?.sleepHours !== undefined ? `${latest.sleepHours.toFixed(1)} h` : '—'}
-          </div>
-          <div className="mt-1 text-xs text-slate-500 font-mono-tabular">
-            {latest?.sleepScore !== undefined
-              ? `Wynik snu: ${latest.sleepScore}/100`
-              : latest?.deepSleepMin !== undefined
-                ? `Głęboki: ${latest.deepSleepMin} min`
-                : 'Brak odczytu'}
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>HRV (Nocne)</span>
-            <Activity className="w-3.5 h-3.5 text-emerald-600" />
-          </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-emerald-600">
-            {latest?.hrvMs !== undefined ? `${latest.hrvMs} ms` : '—'}
-          </div>
-          <div className="mt-1 text-xs text-slate-500">Zmienność rytmu serca</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>HR spoczynkowe</span>
-            <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
-          </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-slate-900">
-            {latest?.restingHr !== undefined
-              ? `${latest.restingHr} bpm`
-              : profile.restingHr
-                ? `${profile.restingHr} bpm`
-                : '—'}
-          </div>
-          <div className="mt-1 text-xs text-slate-500">Baza spoczynkowa</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Body Battery / Stres</span>
-            <BatteryCharging className="w-3.5 h-3.5 text-sky-600" />
-          </div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-sky-600">
-            {latest?.bodyBatteryHigh !== undefined ? `${latest.bodyBatteryHigh}/100` : '—'}
-          </div>
-          <div className="mt-1 text-xs text-slate-500 font-mono-tabular">
-            Stres śr.: {latest?.stressAvg !== undefined ? `${latest.stressAvg}` : '—'}
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Kroki / VO2max</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-slate-900">
-            {latest?.steps !== undefined ? latest.steps.toLocaleString('pl-PL') : '—'}
-          </div>
-          <div className="mt-1 text-xs text-slate-500 font-mono-tabular">
-            VO2max: {latest?.vo2max ?? profile.vo2max ?? '—'} · {latest?.weightKg ?? profile.weightKg} kg
-          </div>
-        </div>
-      </div>
-
-      {/* Trend Chart */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="font-display text-base font-bold text-slate-900">
-            Trend Zdrowia (Sen, HRV, Tętno spoczynkowe)
-          </h2>
-          <div className="flex items-center gap-4 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-slate-700">
-              <span className="w-3 h-0.5 bg-indigo-600 inline-block" /> Sen (h)
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-700">
-              <span className="w-3 h-0.5 bg-emerald-600 inline-block" /> HRV (ms)
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-700">
-              <span className="w-3 h-0.5 bg-rose-500 inline-block" /> HR spocz. (bpm)
-            </span>
-          </div>
-        </div>
-
-        {!chartSeries ? (
-          <div className="py-10 text-center text-sm text-slate-500">
-            Brak zapisanych dni zdrowotnych. Połącz Garmin Connect, zaciągnij wellness z
-            Intervals.icu lub zaimportuj plik JSON/CSV wyeksportowany z Garmin Connect.
-          </div>
-        ) : (
-          <svg viewBox={`0 0 ${chartSeries.w} ${chartSeries.h}`} className="w-full h-48 overflow-visible">
-            <path d={chartSeries.sleepPath} fill="none" stroke="#4f46e5" strokeWidth="2.5" />
-            <path d={chartSeries.hrvPath} fill="none" stroke="#16a34a" strokeWidth="2.2" />
-            <path d={chartSeries.rhrPath} fill="none" stroke="#f43f5e" strokeWidth="2" />
-            <text x={24} y={chartSeries.h - 4} fontSize="10" fill="#64748b" fontFamily="JetBrains Mono">
-              {chartSeries.firstDate}
-            </text>
-            <text
-              x={chartSeries.w - 92}
-              y={chartSeries.h - 4}
-              fontSize="10"
-              fill="#64748b"
-              fontFamily="JetBrains Mono"
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-6">
+        {/* Sen 7 dni */}
+        <section className="card-vl" aria-labelledby="sleep-title">
+          <h2 id="sleep-title" className="eyebrow-vl m-0">Sen · {sleep7.length || 7} nocy</h2>
+          {sleep7.length === 0 ? (
+            <p className="m-0 py-8 text-center text-sm text-ink-muted">Brak danych o śnie.</p>
+          ) : (
+            <div
+              role="img"
+              aria-label={`Sen w ostatnich nocach: od ${hm(Math.min(...sleep7.map((d) => d.sleepHours!)))} do ${hm(Math.max(...sleep7.map((d) => d.sleepHours!)))} h`}
+              className="flex items-end gap-2 h-40"
             >
-              {chartSeries.lastDate}
-            </text>
-          </svg>
-        )}
+              {sleep7.map((d) => {
+                const h = d.sleepHours!;
+                const dt = new Date(`${d.date}T12:00:00`);
+                return (
+                  <div key={d.id} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                    <span className="font-mono-tabular text-[11px] text-ink-muted">{hm(h)}</span>
+                    <div
+                      className={`w-full rounded-t-md ${h >= 7 ? 'bg-indigo-500' : h >= 6 ? 'bg-indigo-300' : 'bg-amber-400'}`}
+                      style={{ height: `${Math.min(100, (h / 10) * 100) * 0.72}%` }}
+                    />
+                    <span className="text-[11px] font-semibold text-ink-faint">{DAY_SHORT[dt.getDay()]}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Trend */}
+        <section className="card-vl lg:col-span-2" aria-labelledby="trend-title">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="trend-title" className="eyebrow-vl m-0">HRV, sen i tętno spoczynkowe · trend</h2>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted">
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-indigo-600" />Sen</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-green-600" />HRV</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-red-500" />Tętno spocz.</span>
+            </div>
+          </div>
+          {!chartSeries ? (
+            <p className="m-0 py-10 text-center text-sm text-ink-muted">
+              Za mało zapisanych dni, żeby pokazać trend. Pobierz dane z Intervals.icu albo wczytaj plik z Garmina.
+            </p>
+          ) : (
+            <svg
+              role="img"
+              aria-label={`Trend od ${fmtDate(chartSeries.firstDate)} do ${fmtDate(chartSeries.lastDate)}`}
+              viewBox={`0 0 ${chartSeries.w} ${chartSeries.h}`}
+              className="w-full h-48 overflow-visible"
+            >
+              <path d={chartSeries.sleepPath} fill="none" stroke="#4f46e5" strokeWidth="2.5" />
+              <path d={chartSeries.hrvPath} fill="none" stroke="#16a34a" strokeWidth="2.2" />
+              <path d={chartSeries.rhrPath} fill="none" stroke="#ef4444" strokeWidth="2" />
+              <text x={24} y={chartSeries.h - 4} fontSize="11" fill="var(--vl-ink-faint)" fontFamily="JetBrains Mono">
+                {fmtDate(chartSeries.firstDate)}
+              </text>
+              <text x={chartSeries.w - 24} y={chartSeries.h - 4} fontSize="11" fill="var(--vl-ink-faint)" fontFamily="JetBrains Mono" textAnchor="end">
+                {fmtDate(chartSeries.lastDate)}
+              </text>
+            </svg>
+          )}
+        </section>
       </div>
 
-      {/* Daily Health History Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="font-display text-base font-bold text-slate-900">
-            Dziennik zdrowia Garmin ({sortedLogs.length} dni)
-          </h2>
-          <span className="text-xs text-slate-500">Dane zapisane prywatnie w profilu</span>
+      {/* Dziennik */}
+      <section className="card-vl !p-0 !gap-0 overflow-hidden" aria-labelledby="log-title">
+        <div className="px-5 py-4 lg:px-6 border-b border-line">
+          <h2 id="log-title" className="eyebrow-vl m-0">Dziennik zdrowia · {sortedLogs.length} dni</h2>
         </div>
-
         {sortedLogs.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            Brak zapisanych pomiarów dziennych.
-          </div>
+          <p className="m-0 p-8 text-center text-sm text-ink-muted">Brak zapisanych pomiarów dziennych.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-sm">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 text-left">
-                  <th className="px-5 py-3 font-medium">Data</th>
-                  <th className="px-5 py-3 font-medium text-right">Sen</th>
-                  <th className="px-5 py-3 font-medium text-right">HR spocz.</th>
-                  <th className="px-5 py-3 font-medium text-right">HRV</th>
-                  <th className="px-5 py-3 font-medium text-right">Body Battery</th>
-                  <th className="px-5 py-3 font-medium text-right">Stres</th>
-                  <th className="px-5 py-3 font-medium text-right">Kroki</th>
-                  <th className="px-5 py-3 font-medium text-right">Waga</th>
+                <tr className="text-left text-[11px] uppercase tracking-wide text-ink-faint whitespace-nowrap">
+                  <th className="px-5 lg:px-6 py-3 font-semibold">Data</th>
+                  <th className="px-3 py-3 font-semibold text-right">Sen</th>
+                  <th className="px-3 py-3 font-semibold text-right">Tętno</th>
+                  <th className="px-3 py-3 font-semibold text-right">HRV</th>
+                  <th className="px-3 py-3 font-semibold text-right">Body Batt.</th>
+                  <th className="px-3 py-3 font-semibold text-right">Stres</th>
+                  <th className="px-3 py-3 font-semibold text-right">Kroki</th>
+                  <th className="px-5 lg:px-6 py-3 font-semibold text-right">Waga</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="font-mono-tabular whitespace-nowrap">
                 {sortedLogs.slice(0, 30).map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50">
-                    <td className="px-5 py-3 font-mono-tabular text-slate-700 font-medium">
-                      {row.date}
+                  <tr key={row.id} className="border-t border-line hover:bg-surface-subtle">
+                    <td className="px-5 lg:px-6 py-3 whitespace-nowrap">{fmtDate(row.date)}</td>
+                    <td className="px-3 py-3 text-right">{row.sleepHours !== undefined ? `${hm(row.sleepHours)} h` : '—'}</td>
+                    <td className="px-3 py-3 text-right">{row.restingHr !== undefined ? row.restingHr : '—'}</td>
+                    <td className="px-3 py-3 text-right font-semibold text-green-700">{row.hrvMs !== undefined ? `${row.hrvMs} ms` : '—'}</td>
+                    <td className="px-3 py-3 text-right">
+                      {row.bodyBatteryHigh !== undefined ? `${row.bodyBatteryLow ?? '—'}–${row.bodyBatteryHigh}` : '—'}
                     </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-900">
-                      {row.sleepHours !== undefined ? `${row.sleepHours.toFixed(1)} h` : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-900">
-                      {row.restingHr !== undefined ? `${row.restingHr} bpm` : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-emerald-700 font-semibold">
-                      {row.hrvMs !== undefined ? `${row.hrvMs} ms` : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-sky-700">
-                      {row.bodyBatteryHigh !== undefined
-                        ? `${row.bodyBatteryLow ?? '—'}–${row.bodyBatteryHigh}`
-                        : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-700">
-                      {row.stressAvg !== undefined ? row.stressAvg : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-700">
-                      {row.steps !== undefined ? row.steps.toLocaleString('pl-PL') : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono-tabular text-slate-700">
-                      {row.weightKg !== undefined ? `${row.weightKg} kg` : '—'}
-                    </td>
+                    <td className="px-3 py-3 text-right">{row.stressAvg !== undefined ? row.stressAvg : '—'}</td>
+                    <td className="px-3 py-3 text-right">{row.steps !== undefined ? row.steps.toLocaleString('pl-PL') : '—'}</td>
+                    <td className="px-5 lg:px-6 py-3 text-right">{row.weightKg !== undefined ? `${row.weightKg} kg` : '—'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
+
+      {/* Zaawansowane */}
+      <details className="card-vl !gap-3 group">
+        <summary className="eyebrow-vl cursor-pointer list-none flex items-center justify-between">
+          Zaawansowane · import plików z Garmin Connect
+          <span className="text-ink-faint group-open:rotate-180 transition-transform" aria-hidden="true">▾</span>
+        </summary>
+        <p className="m-0 text-sm text-ink-muted">
+          Obsługiwane pliki z eksportu Garmin Connect: <code className="font-mono-tabular">UDSFile_*.json</code>,{' '}
+          <code className="font-mono-tabular">sleepData_*.json</code>, <code className="font-mono-tabular">hrv_*.json</code> oraz CSV.
+          Możesz wybrać kilka naraz.
+        </p>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept=".json,.csv,application/json,text/csv"
+          onChange={handleFileImport}
+          className="hidden"
+        />
+        <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-vl self-start">
+          <FileUp className="w-4 h-4" />
+          Wczytaj JSON / CSV
+        </button>
+      </details>
     </div>
   );
 };

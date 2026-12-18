@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, HeartPulse, UserCheck } from 'lucide-react';
+import { Activity, HeartPulse } from 'lucide-react';
 import { AppShell } from './components/shell/AppShell';
 import { CalendarPlannerView } from './components/CalendarPlannerView';
 import { ConfirmationModal } from './components/ConfirmationModal';
@@ -68,7 +68,7 @@ export default function App() {
   const user = { uid: LOCAL_USER_ID };
 
   const [activeTab, setActiveTab] = useState<AppTabId>('kokpit');
-  const [dataSubTab, setDataSubTab] = useState<'garmin' | 'intervals'>('garmin');
+  const [dataSubTab, setDataSubTab] = useState<'garmin' | 'intervals'>('intervals');
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
 
   const [profile, setProfile] = useState<AthleteProfile | null>(null);
@@ -587,45 +587,39 @@ export default function App() {
             intervalsEvents={intervalsData?.events || []}
           />
         ) : activeTab === 'dane' ? (
-          <div className="space-y-6">
-            {/* Sub-tab switcher inside Garmin i Dane */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-              <div className="inline-flex rounded-lg bg-slate-200/70 p-1">
-                <button
-                  type="button"
-                  onClick={() => setDataSubTab('garmin')}
-                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                    dataSubTab === 'garmin'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <HeartPulse className="w-3.5 h-3.5 text-orange-600" />
-                  <span>Garmin Connect (Zdrowie i Sen)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDataSubTab('intervals')}
-                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                    dataSubTab === 'intervals'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Activity className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Intervals.icu (CTL / ATL / Jazdy)</span>
-                </button>
+          <div className="flex flex-col gap-5 lg:gap-6">
+            <header className="flex flex-col gap-4">
+              <h1 className="sr-only lg:not-sr-only m-0 font-display text-[32px] font-bold tracking-[-0.02em]">
+                Dane i forma
+              </h1>
+              <div role="tablist" aria-label="Źródło danych" className="flex p-1 rounded-xl bg-line self-stretch sm:self-start">
+                {(
+                  [
+                    { id: 'intervals', label: 'Trening', source: 'Intervals.icu', icon: Activity },
+                    { id: 'garmin', label: 'Zdrowie', source: 'Garmin', icon: HeartPulse },
+                  ] as const
+                ).map((t) => {
+                  const Icon = t.icon;
+                  const active = dataSubTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setDataSubTab(t.id)}
+                      className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-10 px-4 rounded-[10px] text-sm font-semibold cursor-pointer transition-colors ${
+                        active ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${t.id === 'intervals' ? 'text-source-intervals' : 'text-source-garmin'}`} />
+                      {t.label}
+                      <span className="hidden sm:inline font-normal text-ink-faint">· {t.source}</span>
+                    </button>
+                  );
+                })}
               </div>
-
-              <button
-                type="button"
-                onClick={() => navigateToTab('profil')}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-orange-600 cursor-pointer"
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>Edytuj profil fizjologiczny →</span>
-              </button>
-            </div>
+            </header>
 
             {dataSubTab === 'garmin' ? (
               <GarminHealthView
