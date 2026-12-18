@@ -11,8 +11,10 @@ import {
   PanelLeftOpen,
   Plus,
   UserRound,
+  Users,
   X,
 } from 'lucide-react';
+import { AthleteSummary, AthleteSwitcher, avatarTone, initials } from './AthleteSwitcher';
 import type { AppTabId } from '../DashboardOverview';
 import type { AthleteProfile } from '../../types/training';
 
@@ -32,7 +34,10 @@ const MAIN_NAV: NavItem[] = [
   { id: 'dane', label: 'Dane i forma', icon: Activity },
 ];
 
-const FOOTER_NAV: NavItem[] = [{ id: 'profil', label: 'Profil zawodnika', icon: UserRound }];
+const FOOTER_NAV: NavItem[] = [
+  { id: 'zawodnicy', label: 'Zawodnicy', icon: Users },
+  { id: 'profil', label: 'Profil zawodnika', icon: UserRound },
+];
 
 /** Dolny pasek na telefonie: 4 najczęstsze sekcje. */
 const TAB_BAR: AppTabId[] = ['kokpit', 'kalendarz', 'treningi', 'trex'];
@@ -47,12 +52,6 @@ function titleFor(tab: AppTabId) {
   return TITLES[tab] ?? ALL_NAV.find((n) => n.id === tab)?.label ?? 'VeloLab';
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'VL';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
 
 const COLLAPSE_KEY = 'velolab.sidebarCollapsed';
 
@@ -60,10 +59,21 @@ interface AppShellProps {
   activeTab: AppTabId;
   onNavigate: (tab: AppTabId) => void;
   profile: AthleteProfile;
+  athletes: AthleteSummary[];
+  activeAthleteId: string;
+  onSwitchAthlete: (id: string) => void;
   children: ReactNode;
 }
 
-export function AppShell({ activeTab, onNavigate, profile, children }: AppShellProps) {
+export function AppShell({
+  activeTab,
+  onNavigate,
+  profile,
+  athletes,
+  activeAthleteId,
+  onSwitchAthlete,
+  children,
+}: AppShellProps) {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(COLLAPSE_KEY) === '1';
@@ -97,7 +107,6 @@ export function AppShell({ activeTab, onNavigate, profile, children }: AppShellP
   };
 
   const name = profile.displayName || 'Kolarz';
-  const wkg = (profile.ftpWatts / Math.max(35, profile.weightKg)).toFixed(2).replace('.', ',');
 
   return (
     <div className="min-h-screen bg-canvas text-ink lg:flex">
@@ -138,26 +147,16 @@ export function AppShell({ activeTab, onNavigate, profile, children }: AppShellP
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => go('profil')}
-            title={collapsed ? `${name} · FTP ${profile.ftpWatts} W` : undefined}
-            className={`flex items-center gap-2.5 rounded-xl border border-line bg-surface-subtle text-left cursor-pointer hover:border-line-strong ${
-              collapsed ? 'justify-center p-1.5' : 'p-2.5'
-            }`}
-          >
-            <span className="w-9 h-9 shrink-0 rounded-full bg-orange-100 text-orange-800 text-[13px] font-bold flex items-center justify-center">
-              {initials(name)}
-            </span>
-            {!collapsed && (
-              <span className="flex flex-col min-w-0">
-                <span className="text-sm font-bold truncate">{name}</span>
-                <span className="font-mono-tabular text-[11px] text-ink-muted whitespace-nowrap truncate">
-                  {profile.ftpWatts} W · {wkg} W/kg
-                </span>
-              </span>
-            )}
-          </button>
+          <AthleteSwitcher
+            athletes={athletes}
+            activeId={activeAthleteId}
+            activeName={name}
+            activeFtp={profile.ftpWatts}
+            activeWeight={profile.weightKg}
+            collapsed={collapsed}
+            onSwitch={onSwitchAthlete}
+            onManage={() => go('zawodnicy')}
+          />
 
           <button
             type="button"
@@ -223,7 +222,7 @@ export function AppShell({ activeTab, onNavigate, profile, children }: AppShellP
           type="button"
           onClick={() => go('profil')}
           aria-label={`Profil zawodnika: ${name}`}
-          className="w-9 h-9 rounded-full bg-orange-100 text-orange-800 text-xs font-bold flex items-center justify-center cursor-pointer"
+          className={`w-9 h-9 rounded-full text-xs font-bold flex items-center justify-center cursor-pointer ${avatarTone(activeAthleteId, athletes)}`}
         >
           {initials(name)}
         </button>
@@ -254,17 +253,19 @@ export function AppShell({ activeTab, onNavigate, profile, children }: AppShellP
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => go('profil')}
-              className="flex items-center gap-2.5 p-2.5 rounded-xl border-2 border-brand bg-brand-soft text-left cursor-pointer"
-            >
-              <span className="w-8 h-8 rounded-full bg-orange-100 text-orange-800 text-xs font-bold flex items-center justify-center">
-                {initials(name)}
-              </span>
-              <span className="flex-1 font-bold truncate">{name}</span>
-              <span className="font-mono-tabular text-xs text-ink-muted">{profile.ftpWatts} W</span>
-            </button>
+            <AthleteSwitcher
+              athletes={athletes}
+              activeId={activeAthleteId}
+              activeName={name}
+              activeFtp={profile.ftpWatts}
+              activeWeight={profile.weightKg}
+              variant="drawer"
+              onSwitch={(id) => {
+                setDrawerOpen(false);
+                onSwitchAthlete(id);
+              }}
+              onManage={() => go('zawodnicy')}
+            />
 
             <button
               type="button"

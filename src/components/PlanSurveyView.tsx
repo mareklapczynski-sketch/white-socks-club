@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AthleteSummary, avatarTone, initials } from './shell/AthleteSwitcher';
 import { AlertCircle, CalendarCheck, Sparkles } from 'lucide-react';
 import {
   AthleteProfile,
@@ -20,6 +21,10 @@ interface PlanSurveyViewProps {
   profile: AthleteProfile;
   workouts: TrainerWorkout[];
   googleCalendarConnected: boolean;
+  athletes: AthleteSummary[];
+  activeAthleteId: string;
+  onSelectAthlete: (id: string) => void;
+  onCreateAthlete: (name: string, ftpWatts: number, weightKg: number) => Promise<void>;
   onGenerateAndSavePlan: (
     survey: PlanSurveyInput,
     plan: TrainingPlan,
@@ -43,8 +48,16 @@ export const PlanSurveyView: React.FC<PlanSurveyViewProps> = ({
   profile,
   workouts,
   googleCalendarConnected,
+  athletes,
+  activeAthleteId,
+  onSelectAthlete,
+  onCreateAthlete,
   onGenerateAndSavePlan,
 }) => {
+  const [newAthleteOpen, setNewAthleteOpen] = useState(false);
+  const [newAthleteName, setNewAthleteName] = useState('');
+  const [newAthleteError, setNewAthleteError] = useState<string | null>(null);
+  const [creatingAthlete, setCreatingAthlete] = useState(false);
   const dirtyRef = useRef(false);
 
   const [formLevel, setFormLevel] = useState<FormLevel>(profile.formLevel);
@@ -164,15 +177,108 @@ export const PlanSurveyView: React.FC<PlanSurveyViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900">
-          Ankieta i Generator Planu Treningowego
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Dopasuj plan pod dowolną osobę na podstawie aktualnej formy, wagi, deklarowanego FTP,
-          celu oraz częstotliwości treningów na trenażerze.
+      <div className="flex flex-col gap-1">
+        <h1 className="sr-only lg:not-sr-only m-0 font-display text-[32px] font-bold tracking-[-0.02em]">Nowy plan</h1>
+        <p className="m-0 text-sm text-ink-muted max-w-2xl">
+          Plan zapisze się w profilu i kalendarzu wybranego zawodnika. Dane pozostałych zawodników zostają bez zmian.
         </p>
       </div>
+
+      <section className="card-vl" aria-labelledby="who">
+        <h2 id="who" className="eyebrow-vl m-0">Dla kogo jest plan?</h2>
+        <div role="radiogroup" aria-labelledby="who" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+          {athletes.map((a) => {
+            const on = a.id === activeAthleteId;
+            const n = on ? profile.displayName || a.name : a.name;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => !on && onSelectAthlete(a.id)}
+                className={`flex items-center gap-3 p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                  on ? 'border-brand bg-brand-soft ring-1 ring-brand' : 'border-line bg-surface hover:bg-surface-subtle'
+                }`}
+              >
+                <span className={`w-10 h-10 shrink-0 rounded-full text-sm font-bold flex items-center justify-center ${avatarTone(a.id, athletes)}`}>
+                  {initials(n)}
+                </span>
+                <span className="min-w-0 flex flex-col">
+                  <span className="text-sm font-bold truncate">
+                    {n}
+                    {a.isDefault && <span className="ml-1.5 text-[11px] font-medium text-ink-faint">ty</span>}
+                  </span>
+                  <span className="font-mono-tabular text-xs text-ink-muted">
+                    FTP {on ? profile.ftpWatts : a.ftpWatts ?? '—'} W
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+          {!newAthleteOpen ? (
+            <button
+              type="button"
+              onClick={() => setNewAthleteOpen(true)}
+              className="flex items-center gap-3 p-3 rounded-xl border border-dashed border-line-strong text-left text-sm font-semibold text-ink-secondary hover:bg-surface-subtle cursor-pointer"
+            >
+              <span className="w-10 h-10 shrink-0 rounded-full bg-surface-subtle flex items-center justify-center text-lg">+</span>
+              Nowy zawodnik
+            </button>
+          ) : (
+            <div className="flex flex-col gap-2 p-3 rounded-xl border border-brand bg-surface sm:col-span-2">
+              <label htmlFor="new-athlete-name" className="text-xs font-semibold text-ink-muted">
+                Imię nowego zawodnika
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="new-athlete-name"
+                  autoFocus
+                  value={newAthleteName}
+                  onChange={(e) => setNewAthleteName(e.target.value)}
+                  aria-invalid={Boolean(newAthleteError)}
+                  placeholder="np. Ania"
+                  className={`flex-1 min-w-0 h-11 px-3 rounded-[10px] border bg-surface text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 ${
+                    newAthleteError ? 'border-red-500' : 'border-line-strong'
+                  }`}
+                />
+                <button
+                  type="button"
+                  disabled={creatingAthlete}
+                  onClick={async () => {
+                    if (!newAthleteName.trim()) {
+                      setNewAthleteError('Wpisz imię.');
+                      return;
+                    }
+                    setCreatingAthlete(true);
+                    try {
+                      await onCreateAthlete(newAthleteName.trim(), ftpWatts, weightKg);
+                    } finally {
+                      setCreatingAthlete(false);
+                    }
+                  }}
+                  className="btn-vl-primary !h-11"
+                >
+                  {creatingAthlete ? 'Dodaję…' : 'Dodaj'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewAthleteOpen(false);
+                    setNewAthleteName('');
+                    setNewAthleteError(null);
+                  }}
+                  className="btn-vl !h-11"
+                >
+                  Anuluj
+                </button>
+              </div>
+              {newAthleteError && <span className="text-xs font-medium text-red-700">{newAthleteError}</span>}
+              <span className="text-xs text-ink-faint">FTP i wagę ustawisz w następnych krokach ankiety.</span>
+            </div>
+          )}
+        </div>
+      </section>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-6">

@@ -1,3 +1,4 @@
+import { scopedKey } from './athletes';
 import {
   CalendarWorkoutEvent,
   IntervalsActivity,
@@ -27,7 +28,8 @@ export interface IntervalsDashboardResponse {
 }
 
 const INTERVALS_BASE = 'https://intervals.icu/api/v1';
-const CREDENTIALS_STORAGE_KEY = 'velolab.intervalsCredentials';
+/** Każdy zawodnik ma własne połączenie (dla zawodnika domyślnego: velolab.intervalsCredentials). */
+const credentialsKey = () => scopedKey('intervalsCredentials');
 
 export interface IntervalsCredentials {
   apiKey: string;
@@ -37,7 +39,7 @@ export interface IntervalsCredentials {
 /** Klucz API jest przechowywany wyłącznie w tej przeglądarce (localStorage). */
 export function getIntervalsCredentials(): IntervalsCredentials | null {
   try {
-    const raw = window.localStorage.getItem(CREDENTIALS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(credentialsKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<IntervalsCredentials>;
     if (!parsed.apiKey) return null;
@@ -50,7 +52,7 @@ export function getIntervalsCredentials(): IntervalsCredentials | null {
 export function saveIntervalsCredentials(creds: IntervalsCredentials): void {
   try {
     window.localStorage.setItem(
-      CREDENTIALS_STORAGE_KEY,
+      credentialsKey(),
       JSON.stringify({ apiKey: creds.apiKey.trim(), athleteId: creds.athleteId.trim() || '0' })
     );
   } catch {
@@ -60,7 +62,7 @@ export function saveIntervalsCredentials(creds: IntervalsCredentials): void {
 
 export function clearIntervalsCredentials(): void {
   try {
-    window.localStorage.removeItem(CREDENTIALS_STORAGE_KEY);
+    window.localStorage.removeItem(credentialsKey());
   } catch {
     // ignore
   }

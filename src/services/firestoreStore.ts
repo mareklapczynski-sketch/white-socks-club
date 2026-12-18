@@ -12,16 +12,22 @@ import {
   TrainingPlan,
   TrexSessionLog,
 } from '../types/training';
+import { DEFAULT_ATHLETE_ID, scopedKey } from './athletes';
 
-export const LOCAL_USER_ID = 'local';
+export const LOCAL_USER_ID = DEFAULT_ATHLETE_ID;
 
 const PREFIX = 'velolab.';
 
 type Collection = 'profile' | 'healthLogs' | 'workouts' | 'plans' | 'calendarEvents' | 'trexLogs';
 
-function readJson<T>(key: Collection, fallback: T): T {
+/** Treningi to wspólna biblioteka; pozostałe kolekcje są osobne dla każdego zawodnika. */
+function storageKey(key: Collection, uid: string): string {
+  return key === 'workouts' ? PREFIX + key : scopedKey(key, uid);
+}
+
+function readJson<T>(key: Collection, fallback: T, uid: string): T {
   try {
-    const raw = window.localStorage.getItem(PREFIX + key);
+    const raw = window.localStorage.getItem(storageKey(key, uid));
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
   } catch {
@@ -29,9 +35,9 @@ function readJson<T>(key: Collection, fallback: T): T {
   }
 }
 
-function writeJson(key: Collection, value: unknown): void {
+function writeJson(key: Collection, value: unknown, uid: string): void {
   try {
-    window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    window.localStorage.setItem(storageKey(key, uid), JSON.stringify(value));
   } catch (err) {
     throw new Error(
       `Nie udało się zapisać danych w przeglądarce (${err instanceof Error ? err.message : 'brak miejsca'}).`
@@ -39,31 +45,32 @@ function writeJson(key: Collection, value: unknown): void {
   }
 }
 
-function readList<T extends { id: string }>(key: Collection): T[] {
-  const list = readJson<T[]>(key, []);
+function readList<T extends { id: string }>(key: Collection, uid: string): T[] {
+  const list = readJson<T[]>(key, [], uid);
   return Array.isArray(list) ? list : [];
 }
 
-function upsert<T extends { id: string }>(key: Collection, item: T): void {
-  const list = readList<T>(key);
+function upsert<T extends { id: string }>(key: Collection, item: T, uid: string): void {
+  const list = readList<T>(key, uid);
   const idx = list.findIndex((x) => x.id === item.id);
   if (idx >= 0) list[idx] = item;
   else list.push(item);
-  writeJson(key, list);
+  writeJson(key, list, uid);
 }
 
-function patch<T extends { id: string }>(key: Collection, id: string, fields: Partial<T>): void {
-  const list = readList<T>(key);
+function patch<T extends { id: string }>(key: Collection, id: string, fields: Partial<T>, uid: string): void {
+  const list = readList<T>(key, uid);
   const idx = list.findIndex((x) => x.id === id);
   if (idx < 0) return;
   list[idx] = { ...list[idx], ...fields };
-  writeJson(key, list);
+  writeJson(key, list, uid);
 }
 
-function remove(key: Collection, id: string): void {
+function remove(key: Collection, id: string, uid: string): void {
   writeJson(
     key,
-    readList<{ id: string }>(key).filter((x) => x.id !== id)
+    readList<{ id: string }>(key, uid).filter((x) => x.id !== id),
+    uid
   );
 }
 
@@ -79,8 +86,8 @@ function clampNum(val: unknown, min: number, max: number, decimals = 0): number 
 
 // ---------- Profil ----------
 
-export async function fetchAthleteProfile(_uid: string): Promise<AthleteProfile | null> {
-  return readJson<AthleteProfile | null>('profile', null);
+export async function fetchAthleteProfile(uid: string): Promise<AthleteProfile | null> {
+  return readJson<AthleteProfile | null>('profile', null, uid);
 }
 
 export async function saveAthleteProfile(
@@ -107,13 +114,13 @@ export async function saveAthleteProfile(
     restingHr: clampNum(profile.restingHr, 25, 130),
     vo2max: clampNum(profile.vo2max, 15, 100, 1),
   };
-  writeJson('profile', saved);
+  writeJson('profile', saved, uid);
 }
 
 // ---------- Dane zdrowotne (Garmin / Intervals wellness) ----------
 
-export async function fetchHealthLogs(_uid: string): Promise<GarminDailyHealth[]> {
-  return readList<GarminDailyHealth>('healthLogs').sort((a, b) => b.date.localeCompare(a.date));
+export async function fetchHealthLogs(uid: string): Promise<GarminDailyHealth[]> {
+  return readList<GarminDailyHealth>('healthLogs', uid).sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export async function saveHealthLogs(
@@ -121,7 +128,7 @@ export async function saveHealthLogs(
   logs: GarminDailyHealth[]
 ): Promise<GarminDailyHealth[]> {
   if (logs.length === 0) return [];
-  const byId = new Map(readList<GarminDailyHealth>('healthLogs').map((l) => [l.id, l]));
+  const byId = new Map(readList<GarminDailyHealth>('healthLogs', uid).map((l) => [l.id, l]));
   const saved: GarminDailyHealth[] = [];
 
   for (const raw of logs.slice(0, 90)) {
@@ -155,14 +162,14 @@ export async function saveHealthLogs(
   }
 
   const all = [...byId.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 365);
-  writeJson('healthLogs', all);
+  writeJson('healthLogs', all, uid);
   return saved;
 }
 
 // ---------- Treningi na trenażer ----------
 
-export async function fetchUserWorkouts(_uid: string): Promise<TrainerWorkout[]> {
-  return readList<TrainerWorkout>('workouts');
+export async function fetchUserWorkouts(uid: string): Promise<TrainerWorkout[]> {
+  return readList<TrainerWorkout>('workouts', uid);
 }
 
 export async function seedDefaultWorkoutsForUser(uid: string): Promise<TrainerWorkout[]> {
@@ -172,9 +179,9 @@ export async function seedDefaultWorkoutsForUser(uid: string): Promise<TrainerWo
     ownerId: uid,
     isCustom: false,
   }));
-  const existing = readList<TrainerWorkout>('workouts');
+  const existing = readList<TrainerWorkout>('workouts', uid);
   const ids = new Set(seeded.map((w) => w.id));
-  writeJson('workouts', [...seeded, ...existing.filter((w) => !ids.has(w.id))]);
+  writeJson('workouts', [...seeded, ...existing.filter((w) => !ids.has(w.id))], uid);
   return seeded;
 }
 
@@ -193,23 +200,23 @@ export async function saveUserWorkout(
     intensityFactor: Math.min(2.0, Math.max(0.3, Number(workout.intensityFactor.toFixed(2)))),
     description: (workout.description || '').slice(0, 800),
     intervals: workout.intervals.slice(0, 40),
-  });
+  }, uid);
 }
 
-export async function deleteUserWorkout(_uid: string, workoutId: string): Promise<void> {
-  remove('workouts', sanitizeId(workoutId));
+export async function deleteUserWorkout(uid: string, workoutId: string): Promise<void> {
+  remove('workouts', sanitizeId(workoutId), uid);
 }
 
 // ---------- Plany ----------
 
-export async function fetchUserPlans(_uid: string): Promise<TrainingPlan[]> {
-  return readList<TrainingPlan>('plans').sort((a, b) => b.id.localeCompare(a.id));
+export async function fetchUserPlans(uid: string): Promise<TrainingPlan[]> {
+  return readList<TrainingPlan>('plans', uid).sort((a, b) => b.id.localeCompare(a.id));
 }
 
 // ---------- Kalendarz treningów ----------
 
-export async function fetchCalendarEvents(_uid: string): Promise<CalendarWorkoutEvent[]> {
-  return readList<CalendarWorkoutEvent>('calendarEvents').sort((a, b) =>
+export async function fetchCalendarEvents(uid: string): Promise<CalendarWorkoutEvent[]> {
+  return readList<CalendarWorkoutEvent>('calendarEvents', uid).sort((a, b) =>
     a.date.localeCompare(b.date)
   );
 }
@@ -241,14 +248,14 @@ export async function saveGeneratedPlanAndEvents(
     ownerId: uid,
     title: plan.title.slice(0, 140),
     status: 'active',
-  });
-  const list = readList<CalendarWorkoutEvent>('calendarEvents');
+  }, uid);
+  const list = readList<CalendarWorkoutEvent>('calendarEvents', uid);
   const byId = new Map(list.map((e) => [e.id, e]));
   for (const ev of events.slice(0, 120)) {
     const n = normalizeEvent(uid, { ...ev, planId: pid });
     byId.set(n.id, n);
   }
-  writeJson('calendarEvents', [...byId.values()]);
+  writeJson('calendarEvents', [...byId.values()], uid);
 }
 
 /** Zbiorczy zapis: dodaje/aktualizuje wydarzenia i usuwa wskazane – jednym zapisem. */
@@ -259,7 +266,7 @@ export async function applyCalendarChanges(
 ): Promise<CalendarWorkoutEvent[]> {
   const del = new Set(deleteIds.map(sanitizeId));
   const byId = new Map(
-    readList<CalendarWorkoutEvent>('calendarEvents')
+    readList<CalendarWorkoutEvent>('calendarEvents', uid)
       .filter((e) => !del.has(e.id))
       .map((e) => [e.id, e])
   );
@@ -268,27 +275,27 @@ export async function applyCalendarChanges(
     byId.set(n.id, n);
   }
   const all = [...byId.values()].sort((a, b) => a.date.localeCompare(b.date));
-  writeJson('calendarEvents', all);
+  writeJson('calendarEvents', all, uid);
   return all;
 }
 
 export async function createCalendarEvent(uid: string, ev: CalendarWorkoutEvent): Promise<void> {
-  upsert<CalendarWorkoutEvent>('calendarEvents', normalizeEvent(uid, ev));
+  upsert<CalendarWorkoutEvent>('calendarEvents', normalizeEvent(uid, ev), uid);
 }
 
 export async function updateCalendarEventStatus(
-  _uid: string,
+  uid: string,
   eventId: string,
   status: 'planned' | 'completed' | 'skipped',
   notes?: string
 ): Promise<void> {
   const fields: Partial<CalendarWorkoutEvent> = { status };
   if (typeof notes === 'string') fields.notes = notes.slice(0, 600);
-  patch<CalendarWorkoutEvent>('calendarEvents', sanitizeId(eventId), fields);
+  patch<CalendarWorkoutEvent>('calendarEvents', sanitizeId(eventId), fields, uid);
 }
 
 export async function updateCalendarEventDetails(
-  _uid: string,
+  uid: string,
   eventId: string,
   fields: {
     date: string;
@@ -309,28 +316,28 @@ export async function updateCalendarEventDetails(
   };
   if (fields.workoutId) p.workoutId = sanitizeId(fields.workoutId);
   if (typeof fields.notes === 'string') p.notes = fields.notes.slice(0, 600);
-  patch<CalendarWorkoutEvent>('calendarEvents', sanitizeId(eventId), p);
+  patch<CalendarWorkoutEvent>('calendarEvents', sanitizeId(eventId), p, uid);
 }
 
 export async function updateCalendarEventSyncIds(
-  _uid: string,
+  uid: string,
   eventId: string,
   syncIds: { googleCalendarEventId?: string; intervalsEventId?: string }
 ): Promise<void> {
   const p: Partial<CalendarWorkoutEvent> = {};
   if (syncIds.googleCalendarEventId) p.googleCalendarEventId = syncIds.googleCalendarEventId.slice(0, 200);
   if (syncIds.intervalsEventId) p.intervalsEventId = syncIds.intervalsEventId.slice(0, 128);
-  patch<CalendarWorkoutEvent>('calendarEvents', sanitizeId(eventId), p);
+  patch<CalendarWorkoutEvent>('calendarEvents', sanitizeId(eventId), p, uid);
 }
 
-export async function deleteCalendarEvent(_uid: string, eventId: string): Promise<void> {
-  remove('calendarEvents', sanitizeId(eventId));
+export async function deleteCalendarEvent(uid: string, eventId: string): Promise<void> {
+  remove('calendarEvents', sanitizeId(eventId), uid);
 }
 
 // ---------- Sesje TREX ----------
 
-export async function fetchTrexLogs(_uid: string): Promise<TrexSessionLog[]> {
-  return readList<TrexSessionLog>('trexLogs').sort((a, b) =>
+export async function fetchTrexLogs(uid: string): Promise<TrexSessionLog[]> {
+  return readList<TrexSessionLog>('trexLogs', uid).sort((a, b) =>
     b.completedDate.localeCompare(a.completedDate)
   );
 }
@@ -346,5 +353,5 @@ export async function createTrexLog(uid: string, log: TrexSessionLog): Promise<v
     totalResistanceKg: Math.min(70, Math.max(4, Number(log.totalResistanceKg))),
     sets: Math.min(12, Math.max(1, Math.round(log.sets))),
     reps: Math.min(100, Math.max(1, Math.round(log.reps))),
-  });
+  }, uid);
 }

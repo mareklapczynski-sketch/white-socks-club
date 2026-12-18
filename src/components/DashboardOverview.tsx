@@ -13,6 +13,7 @@ import { ZoneProfile } from './charts/ZoneProfile';
 
 export type AppTabId =
   | 'kokpit'
+  | 'zawodnicy'
   | 'treningi'
   | 'ankieta'
   | 'kalendarz'

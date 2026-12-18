@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, HeartPulse } from 'lucide-react';
 import { AppShell } from './components/shell/AppShell';
+import type { AthleteSummary } from './components/shell/AthleteSwitcher';
+import { AthletesView, NewAthleteInput } from './components/AthletesView';
 import { CalendarPlannerView } from './components/CalendarPlannerView';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { AppTabId, DashboardOverview } from './components/DashboardOverview';
@@ -37,6 +39,15 @@ import {
   markStudio260Imported,
 } from './services/studio260Import';
 import {
+  addAthleteEntry,
+  DEFAULT_ATHLETE_ID,
+  getActiveAthleteId,
+  listAthleteEntries,
+  removeAthlete,
+  scopedKey,
+  setActiveAthleteId,
+} from './services/athletes';
+import {
   fetchIntervalsCalendar,
   getIntervalsCredentials,
   mapIntervalsWorkouts,
@@ -64,8 +75,29 @@ interface PendingConfirmAction {
 }
 
 export default function App() {
-  // Aplikacja działa bez logowania – wszystkie dane są zapisywane w tej przeglądarce.
-  const user = { uid: LOCAL_USER_ID };
+  // Aplikacja działa bez logowania – wszystkie dane są zapisywane w tej przeglądarce,
+  // osobno dla każdego zawodnika (zawodnik domyślny: LOCAL_USER_ID).
+  const [athleteId, setAthleteId] = useState<string>(() => getActiveAthleteId());
+  const user = { uid: athleteId };
+  const [athletes, setAthletes] = useState<AthleteSummary[]>([]);
+
+  const refreshAthletes = useCallback(async () => {
+    const entries = listAthleteEntries();
+    const summaries = await Promise.all(
+      entries.map(async (e) => {
+        const [p, pl] = await Promise.all([fetchAthleteProfile(e.id), fetchUserPlans(e.id)]);
+        return {
+          id: e.id,
+          name: p?.displayName || e.name,
+          ftpWatts: p?.ftpWatts,
+          weightKg: p?.weightKg,
+          planTitle: pl[0]?.title?.replace(/^[„"]|[”"]$/g, ''),
+          isDefault: e.id === DEFAULT_ATHLETE_ID,
+        } satisfies AthleteSummary;
+      })
+    );
+    setAthletes(summaries);
+  }, []);
 
   const [activeTab, setActiveTab] = useState<AppTabId>('kokpit');
   const [dataSubTab, setDataSubTab] = useState<'garmin' | 'intervals'>('intervals');
@@ -122,8 +154,9 @@ export default function App() {
       try {
         let userProfile = await fetchAthleteProfile(signedInUser.uid);
         if (!userProfile) {
+          const entryName = listAthleteEntries().find((a) => a.id === signedInUser.uid)?.name;
           const defaultProfile: Omit<AthleteProfile, 'uid'> = {
-            displayName: 'Kolarz',
+            displayName: signedInUser.uid === LOCAL_USER_ID ? 'Kolarz' : entryName || 'Zawodnik',
             gender: 'mezczyzna',
             heightCm: 178,
             weightKg: 84,
@@ -149,7 +182,7 @@ export default function App() {
         }
         setWorkouts(userWorkouts);
 
-        if (!isStudio260Imported()) {
+        if (signedInUser.uid === LOCAL_USER_ID && !isStudio260Imported()) {
           const { plan, events } = buildStudio260PlanAndEvents(
             signedInUser.uid,
             userProfile.ftpWatts,
@@ -245,6 +278,7 @@ export default function App() {
   const handleSaveProfileEditor = async (nextProfile: Omit<AthleteProfile, 'uid'>) => {
     await saveAthleteProfile(user.uid, nextProfile, !profile);
     setProfile({ uid: user.uid, ...nextProfile });
+    void refreshAthletes();
     showToast('ok', 'Zapisano zaktualizowane dane profilu zawodnika.');
   };
 
@@ -277,6 +311,7 @@ export default function App() {
 
       await saveGeneratedPlanAndEvents(user.uid, plan, events);
       setPlans((prev) => [plan, ...prev]);
+      void refreshAthletes();
       setCalendarEvents((prev) => [...prev, ...events].sort((a, b) => a.date.localeCompare(b.date)));
       navigateToTab('kalendarz');
       showToast('ok', `Wygenerowano plan (${events.length} sesji) i zapisano w kalendarzu.`);
@@ -303,7 +338,7 @@ export default function App() {
 
   const [lastIntervalsSync, setLastIntervalsSync] = useState<string | null>(() => {
     try {
-      return window.localStorage.getItem('velolab.intervalsLastSync');
+      return window.localStorage.getItem(scopedKey('intervalsLastSync'));
     } catch {
       return null;
     }
@@ -334,14 +369,15 @@ export default function App() {
           if (!silent) showToast('err', res.error);
           return;
         }
-        const storedProfile = await fetchAthleteProfile(user.uid);
+        const uid = getActiveAthleteId();
+        const storedProfile = await fetchAthleteProfile(uid);
         const pulled = mapIntervalsWorkouts(
-          user.uid,
+          uid,
           res.events,
           res.activities,
           storedProfile?.ftpWatts || 225
         );
-        const current = await fetchCalendarEvents(user.uid);
+        const current = await fetchCalendarEvents(uid);
         const pulledIds = new Set(pulled.map((e) => e.id));
         const rideDates = new Set(pulled.filter((e) => e.type === 'cycling').map((e) => e.date));
         const strengthDates = new Set(pulled.filter((e) => e.type === 'trex').map((e) => e.date));
@@ -367,12 +403,13 @@ export default function App() {
             : e
         );
 
-        const all = await applyCalendarChanges(user.uid, upserts, deleteIds);
+        const all = await applyCalendarChanges(uid, upserts, deleteIds);
+        if (getActiveAthleteId() !== uid) return; // w międzyczasie przełączono zawodnika
         setCalendarEvents(all);
         const stamp = new Date().toISOString();
         setLastIntervalsSync(stamp);
         try {
-          window.localStorage.setItem('velolab.intervalsLastSync', stamp);
+          window.localStorage.setItem(scopedKey('intervalsLastSync'), stamp);
         } catch {
           // ignore
         }
@@ -395,12 +432,13 @@ export default function App() {
 
   useEffect(() => {
     void (async () => {
-      await loadWorkspaceData({ uid: LOCAL_USER_ID });
+      await loadWorkspaceData({ uid: getActiveAthleteId() });
+      void refreshAthletes();
       void loadIntervals();
       // automatyczna synchronizacja treningów z Intervals.icu przy starcie
       await handleSyncFromIntervals(true);
     })();
-  }, [loadWorkspaceData, loadIntervals, handleSyncFromIntervals]);
+  }, [loadWorkspaceData, loadIntervals, handleSyncFromIntervals, refreshAthletes]);
 
   const handlePushToIntervals = async (eventsToSync: CalendarWorkoutEvent[]) => {
     setSyncingIntervals(true);
@@ -444,6 +482,71 @@ export default function App() {
   };
 
 
+  const switchAthlete = async (id: string, nextTab?: AppTabId) => {
+    if (id === athleteId) {
+      if (nextTab) navigateToTab(nextTab);
+      return;
+    }
+    setActiveAthleteId(id);
+    setAthleteId(id);
+    setProfile(null);
+    setPlans([]);
+    setCalendarEvents([]);
+    setTrexLogs([]);
+    setHealthLogs([]);
+    setIntervalsData(null);
+    try {
+      setLastIntervalsSync(window.localStorage.getItem(scopedKey('intervalsLastSync', id)));
+    } catch {
+      setLastIntervalsSync(null);
+    }
+    if (nextTab) navigateToTab(nextTab);
+    await loadWorkspaceData({ uid: id });
+    const name = listAthleteEntries().find((a) => a.id === id)?.name;
+    const p = await fetchAthleteProfile(id);
+    showToast('ok', `Przełączono na zawodnika: ${p?.displayName || name || 'Zawodnik'}.`);
+    void loadIntervals();
+    void handleSyncFromIntervals(true);
+  };
+
+  const handleAddAthlete = async (input: NewAthleteInput) => {
+    const entry = addAthleteEntry(input.name);
+    await saveAthleteProfile(
+      entry.id,
+      {
+        displayName: entry.name,
+        gender: 'mezczyzna',
+        weightKg: input.weightKg,
+        ftpWatts: input.ftpWatts,
+        formLevel: input.formLevel,
+        primaryGoal: 'ftp',
+        weeklyFrequency: 3,
+        preferredDays: [2, 4, 6],
+        autoSyncGoogleCalendar: false,
+      },
+      true
+    );
+    await refreshAthletes();
+    await switchAthlete(entry.id);
+  };
+
+  const handleDeleteAthlete = (a: AthleteSummary) => {
+    setPendingConfirm({
+      title: `Usunąć zawodnika ${a.name}?`,
+      description:
+        'Z tej przeglądarki znikną jego profil, plany, kalendarz, dane zdrowotne, dziennik TREX i połączenie z Intervals.icu. Tego nie da się cofnąć.',
+      confirmLabel: 'Usuń zawodnika',
+      destructive: true,
+      run: async () => {
+        const wasActive = a.id === athleteId;
+        removeAthlete(a.id);
+        if (wasActive) await switchAthlete(DEFAULT_ATHLETE_ID);
+        await refreshAthletes();
+        showToast('ok', `Usunięto zawodnika ${a.name}.`);
+      },
+    });
+  };
+
   const sortedHealth = [...healthLogs].sort((a, b) => b.date.localeCompare(a.date));
   const latestHealth = sortedHealth[0] || null;
   const intervalsFtp = intervalsData?.athlete?.sportSettings?.find((s) => s.ftp)?.ftp;
@@ -451,7 +554,14 @@ export default function App() {
   const intervalsRestingHr = intervalsData?.athlete?.icu_resting_hr;
 
   return (
-    <AppShell activeTab={activeTab} onNavigate={(tab) => navigateToTab(tab)} profile={activeProfile}>
+    <AppShell
+      activeTab={activeTab}
+      onNavigate={(tab) => navigateToTab(tab)}
+      profile={activeProfile}
+      athletes={athletes}
+      activeAthleteId={athleteId}
+      onSwitchAthlete={(id) => void switchAthlete(id)}
+    >
       {toast && (
         <div
           role={toast.kind === 'err' ? 'alert' : 'status'}
@@ -523,6 +633,19 @@ export default function App() {
               showToast('ok', 'Oznaczono trening jako ukończony.');
             }}
           />
+        ) : activeTab === 'zawodnicy' ? (
+          <AthletesView
+            athletes={athletes}
+            activeId={athleteId}
+            activeName={activeProfile.displayName || 'Kolarz'}
+            activeFtp={activeProfile.ftpWatts}
+            activeWeight={activeProfile.weightKg}
+            onSwitch={(id) => void switchAthlete(id)}
+            onAdd={handleAddAthlete}
+            onDelete={handleDeleteAthlete}
+            onOpenProfile={() => navigateToTab('profil')}
+            onNewPlan={(id) => void switchAthlete(id, 'ankieta')}
+          />
         ) : activeTab === 'treningi' ? (
           <WorkoutLibraryView
             workouts={workouts}
@@ -533,7 +656,31 @@ export default function App() {
           />
         ) : activeTab === 'ankieta' ? (
           <PlanSurveyView
+            key={athleteId}
             uid={user.uid}
+            athletes={athletes}
+            activeAthleteId={athleteId}
+            onSelectAthlete={(id) => void switchAthlete(id)}
+            onCreateAthlete={async (name, ftpWatts, weightKg) => {
+              const entry = addAthleteEntry(name);
+              await saveAthleteProfile(
+                entry.id,
+                {
+                  displayName: entry.name,
+                  gender: 'mezczyzna',
+                  weightKg,
+                  ftpWatts,
+                  formLevel: 'sredniozaawansowany',
+                  primaryGoal: 'ftp',
+                  weeklyFrequency: 3,
+                  preferredDays: [2, 4, 6],
+                  autoSyncGoogleCalendar: false,
+                },
+                true
+              );
+              await refreshAthletes();
+              await switchAthlete(entry.id);
+            }}
             profile={activeProfile}
             workouts={workouts}
             googleCalendarConnected={false}
