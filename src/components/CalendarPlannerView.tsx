@@ -1,16 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Calendar as CalendarIcon,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   Edit3,
+  MoveHorizontal,
   Plus,
   RefreshCw,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
+import { useDayDrag } from '../hooks/useDayDrag';
+import { ZoneProfile } from './charts/ZoneProfile';
 import { GoogleCalendarEventSummary } from '../services/googleCalendar';
 import { getPlanDay } from '../data/studio260Plan';
 import {
@@ -64,36 +66,66 @@ function formatDuration(sec?: number): string {
   return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m}m`;
 }
 
-const DAY_HEADERS = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
+const DAY_HEADERS = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 
+/* ---------- daty (czas lokalny) ---------- */
+
+function isoLocal(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function parseIso(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function addDays(iso: string, n: number) {
+  const d = parseIso(iso);
+  d.setDate(d.getDate() + n);
+  return isoLocal(d);
+}
+function mondayOf(iso: string) {
+  const d = parseIso(iso);
+  return addDays(iso, -((d.getDay() + 6) % 7));
+}
 function getMonthGrid(year: number, monthIndex: number): string[] {
-  const first = new Date(Date.UTC(year, monthIndex, 1));
-  const jsDay = first.getUTCDay(); // 0=Sun..6=Sat
-  const offsetFromMon = jsDay === 0 ? 6 : jsDay - 1;
-  const gridStart = new Date(Date.UTC(year, monthIndex, 1 - offsetFromMon));
-  const days: string[] = [];
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(gridStart);
-    d.setUTCDate(gridStart.getUTCDate() + i);
-    days.push(d.toISOString().slice(0, 10));
-  }
-  return days;
+  const first = isoLocal(new Date(year, monthIndex, 1));
+  const start = mondayOf(first);
+  return Array.from({ length: 42 }, (_, i) => addDays(start, i));
+}
+
+const MONTH_NOM = [
+  'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
+  'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień',
+];
+const MONTH_GEN = [
+  'stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca',
+  'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia',
+];
+const WEEKDAY_LONG = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota'];
+
+function hm(min: number) {
+  return `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
+}
+
+type ExternalItem = { key: string; label: string; meta: string; kind: 'done' | 'planned' };
+
+function eventTileClass(ev: CalendarWorkoutEvent, todayIso: string) {
+  let cls = 'bg-orange-50 border-orange-200 text-ink';
+  if (ev.status === 'completed') cls = 'bg-green-50 border-green-200 text-green-900';
+  else if (ev.status === 'skipped') cls = 'bg-surface-subtle border-dashed border-line-strong text-ink-faint line-through';
+  else if (ev.type === 'trex') cls = 'bg-sky-50 border-sky-200 text-sky-950';
+  if (ev.status === 'planned' && ev.date < todayIso) cls += ' opacity-60';
+  return cls;
 }
 
 export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
   events,
   workouts,
-  googleEvents,
-  googleConnected,
   intervalsConfigured,
-  syncingGoogle,
   syncingIntervals,
   onUpdateStatus,
   onUpdateEvent,
   onDeleteEvent,
   onCreateEvent,
-  onRequestGoogleSync,
-  onRequestGoogleFetch,
   onPushToIntervals,
   ftpWatts,
   onPullFromIntervals,
@@ -102,9 +134,11 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
   intervalsActivities = [],
   intervalsEvents = [],
 }) => {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth());
+  const todayIso = isoLocal(new Date());
+  const [view, setView] = useState<'week' | 'month'>('week');
+  const [selectedDate, setSelectedDate] = useState(todayIso);
+  const [moveTarget, setMoveTarget] = useState<CalendarWorkoutEvent | null>(null);
+  const [moveDate, setMoveDate] = useState('');
   const [selectedEvent, setSelectedEvent] = useState<CalendarWorkoutEvent | null>(null);
   const [editDraft, setEditDraft] = useState<{
     date: string;
@@ -124,35 +158,13 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     notes: '',
   });
 
-  const gridDays = useMemo(() => getMonthGrid(year, month), [year, month]);
-  const monthLabel = useMemo(() => {
-    return new Date(Date.UTC(year, month, 1)).toLocaleDateString('pl-PL', {
-      month: 'long',
-      year: 'numeric',
-    });
-  }, [year, month]);
-
+  const sel = parseIso(selectedDate);
+  const year = sel.getFullYear();
+  const month = sel.getMonth();
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
-  const monthEvents = useMemo(
-    () => events.filter((ev) => ev.date.startsWith(monthPrefix)),
-    [events, monthPrefix]
-  );
-
-  const monthStats = useMemo(() => {
-    const plannedTss = monthEvents.reduce((a, e) => a + e.targetTss, 0);
-    const completedTss = monthEvents
-      .filter((e) => e.status === 'completed')
-      .reduce((a, e) => a + e.targetTss, 0);
-    const totalMin = monthEvents.reduce((a, e) => a + e.durationMin, 0);
-    const completedCount = monthEvents.filter((e) => e.status === 'completed').length;
-    return {
-      plannedTss,
-      completedTss,
-      totalHours: (totalMin / 60).toFixed(1),
-      completedCount,
-      totalCount: monthEvents.length,
-    };
-  }, [monthEvents]);
+  const weekStart = mondayOf(selectedDate);
+  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
+  const gridDays = useMemo(() => getMonthGrid(year, month), [year, month]);
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarWorkoutEvent[]>();
@@ -164,15 +176,10 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     return map;
   }, [events]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-
   // Wykonane jazdy z Intervals.icu (co faktycznie było) oraz plan z kalendarza Intervals.icu
   const intervalsByDate = useMemo(() => {
-    const map = new Map<
-      string,
-      Array<{ key: string; label: string; meta: string; kind: 'done' | 'planned' }>
-    >();
-    const push = (date: string, item: { key: string; label: string; meta: string; kind: 'done' | 'planned' }) => {
+    const map = new Map<string, ExternalItem[]>();
+    const push = (date: string, item: ExternalItem) => {
       const arr = map.get(date) || [];
       arr.push(item);
       map.set(date, arr);
@@ -185,12 +192,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
       const date = a.start_date_local.slice(0, 10);
       const load = a.icu_training_load ? ` · ${Math.round(a.icu_training_load)} TSS` : '';
       const watts = a.icu_weighted_avg_watts ? ` · NP ${Math.round(a.icu_weighted_avg_watts)} W` : '';
-      push(date, {
-        key: `act_${a.id}`,
-        label: a.name,
-        meta: `${formatDuration(a.moving_time)}${load}${watts}`,
-        kind: 'done',
-      });
+      push(date, { key: `act_${a.id}`, label: a.name, meta: `${formatDuration(a.moving_time)}${load}${watts}`, kind: 'done' });
     }
     // Plan z Intervals.icu jest importowany do kalendarza (synchronizacja),
     // więc tu pokazujemy go tylko, jeśli jeszcze nie został pobrany.
@@ -198,7 +200,6 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     for (const e of intervalsEvents) {
       if (e.category !== 'WORKOUT' || importedIds.has(String(e.id))) continue;
       const date = e.start_date_local.slice(0, 10);
-      // jeśli ten dzień ma już trening kolarski w VeloLab, nie dublujemy wpisu
       if ((eventsByDate.get(date) || []).some((ev) => ev.type === 'cycling')) continue;
       push(date, {
         key: `ev_${e.id}`,
@@ -210,25 +211,69 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     return map;
   }, [intervalsActivities, intervalsEvents, eventsByDate]);
 
-  const prevMonth = () => {
-    if (month === 0) {
-      setYear((y) => y - 1);
-      setMonth(11);
-    } else {
-      setMonth((m) => m - 1);
-    }
+  // Podsumowanie widocznego okresu
+  const periodEvents = useMemo(
+    () =>
+      view === 'week'
+        ? events.filter((e) => e.date >= weekDays[0] && e.date <= weekDays[6])
+        : events.filter((e) => e.date.startsWith(monthPrefix)),
+    [events, view, weekDays, monthPrefix]
+  );
+  const periodActive = periodEvents.filter((e) => e.status !== 'skipped');
+  const periodDone = periodEvents.filter((e) => e.status === 'completed');
+  const periodTssPlanned = periodActive.reduce((a, e) => a + e.targetTss, 0);
+  const periodTssDone = periodDone.reduce((a, e) => a + e.targetTss, 0);
+
+  const rangeLabel =
+    view === 'month'
+      ? `${MONTH_NOM[month]} ${year}`
+      : (() => {
+          const a = parseIso(weekDays[0]);
+          const b = parseIso(weekDays[6]);
+          return a.getMonth() === b.getMonth()
+            ? `${a.getDate()}–${b.getDate()} ${MONTH_GEN[b.getMonth()]} ${b.getFullYear()}`
+            : `${a.getDate()} ${MONTH_GEN[a.getMonth()].slice(0, 3)}. – ${b.getDate()} ${MONTH_GEN[b.getMonth()].slice(0, 3)}. ${b.getFullYear()}`;
+        })();
+
+  const shiftWeek = (n: number) => setSelectedDate((d) => addDays(d, 7 * n));
+  const shiftMonth = (n: number) => {
+    const target = new Date(year, month + n, 1);
+    setSelectedDate(
+      target.getFullYear() === parseIso(todayIso).getFullYear() && target.getMonth() === parseIso(todayIso).getMonth()
+        ? todayIso
+        : isoLocal(target)
+    );
+  };
+  const shift = (n: number) => (view === 'week' ? shiftWeek(n) : shiftMonth(n));
+
+  const moveEvent = async (ev: CalendarWorkoutEvent, date: string) => {
+    if (ev.date === date || ev.source === 'intervals') return;
+    await onUpdateEvent(ev.id, {
+      date,
+      title: ev.title,
+      category: ev.category,
+      durationMin: ev.durationMin,
+      targetTss: ev.targetTss,
+      workoutId: ev.workoutId,
+      notes: ev.notes,
+    });
+    setSelectedDate(date);
   };
 
-  const nextMonth = () => {
-    if (month === 11) {
-      setYear((y) => y + 1);
-      setMonth(0);
-    } else {
-      setMonth((m) => m + 1);
-    }
-  };
+  const { drag, handlePointerDown, shouldSuppressClick } = useDayDrag<CalendarWorkoutEvent>((ev, date) => {
+    void moveEvent(ev, date);
+  });
+
+  const dragProps = (ev: CalendarWorkoutEvent) =>
+    ev.source === 'intervals'
+      ? {}
+      : {
+          onPointerDown: handlePointerDown(ev),
+          style: { touchAction: 'pan-y' as const },
+        };
 
   const openEditEvent = (ev: CalendarWorkoutEvent) => {
+    if (shouldSuppressClick()) return;
     setSelectedEvent(ev);
     setEditDraft({
       date: ev.date,
@@ -273,25 +318,222 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     setAddingDate(null);
   };
 
-  const upcomingEvents = useMemo(() => {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    return events.filter((e) => e.date >= todayIso && e.status === 'planned').slice(0, 30);
-  }, [events]);
+  const upcomingEvents = useMemo(
+    () => events.filter((e) => e.date >= todayIso && e.status === 'planned').slice(0, 30),
+    [events, todayIso]
+  );
+
+  const dayEvents = eventsByDate.get(selectedDate) || [];
+  const dayExternal = intervalsByDate.get(selectedDate) || [];
+
+  /* ---------- kafelki ---------- */
+
+  const renderTile = (ev: CalendarWorkoutEvent, compact = false) => (
+    <button
+      key={ev.id}
+      type="button"
+      onClick={() => {
+        if (shouldSuppressClick()) return;
+        setSelectedDate(ev.date);
+        if (!compact) openEditEvent(ev);
+      }}
+      {...dragProps(ev)}
+      title={ev.source === 'intervals' ? `${ev.title} — zmieniaj w Intervals.icu` : `${ev.title} — przeciągnij, aby przenieść`}
+      className={`w-full text-left rounded-lg border px-2 py-1.5 text-xs font-semibold select-none ${
+        ev.source === 'intervals' ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+      } ${eventTileClass(ev, todayIso)} ${drag?.item.id === ev.id ? 'opacity-40' : ''}`}
+    >
+      <span className={compact ? 'block truncate' : 'line-clamp-2 break-words'}>{ev.title}</span>
+      {!compact && (
+        <span className="mt-0.5 flex items-center justify-between gap-1 font-mono-tabular text-[11px] font-medium opacity-80">
+          <span>
+            {hm(ev.durationMin)}
+            {ev.type === 'cycling' && ev.targetTss > 0 ? ` · ${ev.targetTss}` : ''}
+          </span>
+          {ev.source === 'intervals' && (
+            <span className="w-2 h-2 rounded-full bg-source-intervals shrink-0" aria-label="Intervals.icu" />
+          )}
+        </span>
+      )}
+    </button>
+  );
+
+  const renderExternal = (item: ExternalItem, compact = false) => (
+    <div
+      key={item.key}
+      title={`${item.kind === 'done' ? 'Wykonane (Intervals.icu)' : 'Plan w Intervals.icu'}: ${item.label} ${item.meta}`}
+      className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
+        item.kind === 'done' ? 'bg-green-600 border-green-700 text-white' : 'bg-violet-50 border-violet-200 text-violet-900'
+      }`}
+    >
+      <span className={compact ? 'block truncate' : 'line-clamp-2 break-words'}>
+        {item.kind === 'done' ? '✓ ' : ''}
+        {item.label}
+      </span>
+      {!compact && <span className="block font-mono-tabular text-[11px] font-medium opacity-85 truncate">{item.meta}</span>}
+    </div>
+  );
+
+  const dayNumBadge = (iso: string) => {
+    const d = parseIso(iso);
+    const isToday = iso === todayIso;
+    return (
+      <span
+        className={`inline-flex items-center justify-center min-w-7 h-7 px-1.5 rounded-full font-mono-tabular text-sm font-bold ${
+          isToday ? 'bg-brand text-on-brand' : 'text-ink'
+        }`}
+      >
+        {d.getDate()}
+      </span>
+    );
+  };
+
+  /* ---------- panel dnia ---------- */
+
+  const dayPanel = (
+    <section aria-labelledby="cal-day-title" className="card-vl xl:sticky xl:top-6">
+      <div className="flex flex-col gap-1">
+        <span className="eyebrow-vl">
+          {selectedDate === todayIso ? 'Dziś · ' : ''}
+          {WEEKDAY_LONG[sel.getDay()]}, {sel.getDate()} {MONTH_GEN[sel.getMonth()]}
+        </span>
+        <h2 id="cal-day-title" className="m-0 font-display text-xl font-bold">
+          {dayEvents.length + dayExternal.length === 0
+            ? 'Dzień wolny'
+            : `${dayEvents.length + dayExternal.length} ${dayEvents.length + dayExternal.length === 1 ? 'trening' : 'treningi'}`}
+        </h2>
+      </div>
+
+      {dayEvents.map((ev) => (
+        <article
+          key={ev.id}
+          {...dragProps(ev)}
+          className={`rounded-xl border p-3 flex flex-col gap-2.5 select-none ${eventTileClass(ev, todayIso).replace('opacity-60', '')}`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className={`m-0 text-[15px] font-bold leading-snug ${ev.status === 'skipped' ? 'line-through' : ''}`}>
+                {ev.title}
+              </h3>
+              <p className="m-0 mt-0.5 font-mono-tabular text-xs text-ink-muted no-underline">
+                {ev.type === 'trex' ? 'TREX · ' : 'Trenażer · '}
+                {hm(ev.durationMin)} h{ev.targetTss > 0 ? ` · TSS ${ev.targetTss}` : ''}
+              </p>
+            </div>
+            <span
+              className={`shrink-0 inline-flex items-center h-6 px-2.5 rounded-full text-[11px] font-semibold no-underline ${
+                ev.status === 'completed'
+                  ? 'bg-green-100 text-green-800'
+                  : ev.status === 'skipped'
+                    ? 'bg-slate-200 text-slate-700'
+                    : 'bg-blue-50 text-blue-700'
+              }`}
+            >
+              {ev.status === 'completed' ? 'Wykonany' : ev.status === 'skipped' ? 'Pominięty' : 'Zaplanowany'}
+            </span>
+          </div>
+          {ev.type === 'cycling' && ev.workoutSteps && ev.workoutSteps.length > 0 && (
+            <ZoneProfile intervals={ev.workoutSteps} height={56} />
+          )}
+          {ev.type === 'cycling' && !ev.workoutSteps?.length && ev.workoutId && (() => {
+            const w = workouts.find((x) => x.id === ev.workoutId);
+            return w ? <ZoneProfile intervals={w.intervals} height={56} /> : null;
+          })()}
+          {ev.completedActivity && (
+            <p className="m-0 text-xs text-green-800 no-underline">
+              ✓ {ev.completedActivity.name} · {ev.completedActivity.movingMin} min
+              {ev.completedActivity.load ? ` · ${ev.completedActivity.load} TSS` : ''}
+            </p>
+          )}
+          {ev.source === 'intervals' && (
+            <p className="m-0 text-[11px] text-ink-muted no-underline">
+              <span className="inline-block w-2 h-2 rounded-full bg-source-intervals mr-1.5 align-middle" />
+              Z Intervals.icu — datę i treść zmieniaj w Intervals.icu.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {ev.status === 'planned' ? (
+              <button
+                type="button"
+                onClick={() => onUpdateStatus(ev.id, 'completed')}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] bg-brand text-on-brand text-[13px] font-semibold cursor-pointer hover:bg-brand-hover"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                Ukończony
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onUpdateStatus(ev.id, 'planned')}
+                className="inline-flex items-center h-9 px-3 rounded-[10px] border border-line-strong bg-surface text-[13px] font-semibold text-ink cursor-pointer hover:bg-surface-subtle"
+              >
+                Przywróć plan
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openEditEvent(ev)}
+              className="inline-flex items-center h-9 px-3 rounded-[10px] border border-line-strong bg-surface text-[13px] font-semibold text-ink cursor-pointer hover:bg-surface-subtle"
+            >
+              Szczegóły
+            </button>
+            {ev.source !== 'intervals' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMoveTarget(ev);
+                  setMoveDate(ev.date);
+                }}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] border border-line-strong bg-surface text-[13px] font-semibold text-ink cursor-pointer hover:bg-surface-subtle"
+              >
+                <MoveHorizontal className="w-4 h-4" />
+                Przenieś…
+              </button>
+            )}
+          </div>
+        </article>
+      ))}
+
+      {dayExternal.map((item) => (
+        <div key={item.key} className="flex flex-col gap-1">
+          {renderExternal(item)}
+          <span className="text-[11px] text-ink-muted">
+            {item.kind === 'done' ? 'Jazda wykonana — z Intervals.icu' : 'Plan w Intervals.icu — pobierz przez Synchronizuj'}
+          </span>
+        </div>
+      ))}
+
+      {dayEvents.length + dayExternal.length === 0 && (
+        <p className="m-0 text-sm text-ink-muted">Brak treningów w tym dniu.</p>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setAddingDate(selectedDate)}
+        className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle"
+      >
+        <Plus className="w-4 h-4" />
+        Dodaj trening
+      </button>
+    </section>
+  );
+
+  /* ---------- widok ---------- */
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
-            Kalendarz i Synchronizacja Treningów
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Modyfikuj daty, oznaczaj wykonane sesje oraz wysyłaj plan do Intervals.icu lub
-            eksportuj go plikiem .ICS (Kalendarz Google, Apple, Outlook).
-          </p>
+    <div className="flex flex-col gap-5 lg:gap-6">
+      {/* Nagłówek */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="sr-only lg:not-sr-only m-0 font-display text-[32px] font-bold tracking-[-0.02em]">Kalendarz</h1>
+          <span className="text-sm text-ink-muted">
+            {view === 'week' ? 'Ten tydzień' : MONTH_NOM[month]}: {periodDone.length} z {periodActive.length} sesji ·{' '}
+            <span className="font-mono-tabular">
+              {periodTssDone} / {periodTssPlanned} TSS
+            </span>
+          </span>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {intervalsConfigured && (
             <button
               type="button"
@@ -302,10 +544,10 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   ? `Ostatnia synchronizacja: ${new Date(lastIntervalsSync).toLocaleString('pl-PL')}`
                   : 'Pobierz treningi z Intervals.icu'
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle disabled:opacity-60"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${pullingIntervals ? 'animate-spin' : ''}`} />
-              <span>{pullingIntervals ? 'Pobieranie...' : 'Pobierz z Intervals.icu'}</span>
+              <RefreshCw className={`w-4 h-4 ${pullingIntervals ? 'animate-spin' : ''}`} />
+              {pullingIntervals ? 'Synchronizuję…' : 'Synchronizuj'}
             </button>
           )}
           {intervalsConfigured && (
@@ -313,199 +555,336 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
               type="button"
               onClick={() => onPushToIntervals(upcomingEvents.filter((e) => e.source !== 'intervals'))}
               disabled={syncingIntervals || upcomingEvents.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle disabled:opacity-60"
             >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>{syncingIntervals ? 'Wysyłanie...' : 'Wyślij do Intervals.icu'}</span>
+              <UploadCloud className="w-4 h-4" />
+              {syncingIntervals ? 'Wysyłam…' : 'Wyślij do Intervals'}
             </button>
           )}
-
           <button
             type="button"
             onClick={() =>
-              triggerFileDownload(
-                `velolab_kalendarz_${monthPrefix}.ics`,
-                exportEventsToIcs(events),
-                'text/calendar;charset=utf-8'
-              )
+              triggerFileDownload(`velolab_kalendarz_${monthPrefix}.ics`, exportEventsToIcs(events), 'text/calendar;charset=utf-8')
             }
             disabled={events.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 h-10 px-3.5 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle disabled:opacity-60"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Eksport .ICS</span>
+            <Download className="w-4 h-4" />
+            .ICS
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Month Metrics Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Zaplanowany TSS (miesiąc)</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-slate-900">
-            {monthStats.plannedTss}
-          </div>
+      {/* ===== Telefon: pasek tygodnia ===== */}
+      <section className="lg:hidden card-vl !p-3 !gap-2" aria-label="Wybór dnia">
+        <div className="flex items-center justify-between px-1">
+          <span className="font-display text-base font-bold">
+            {MONTH_NOM[parseIso(weekDays[3]).getMonth()]} {parseIso(weekDays[3]).getFullYear()}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedDate(todayIso)}
+            className="h-9 px-3 rounded-full border border-line-strong bg-surface text-[13px] font-semibold cursor-pointer"
+          >
+            Dziś
+          </button>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Zrealizowany TSS</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-emerald-600">
-            {monthStats.completedTss}
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => shiftWeek(-1)}
+            aria-label="Poprzedni tydzień"
+            className="w-7 h-12 shrink-0 flex items-center justify-center text-ink-faint cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div className="flex-1 grid grid-cols-7 gap-1">
+            {weekDays.map((iso, i) => {
+              const d = parseIso(iso);
+              const isSel = iso === selectedDate;
+              const isToday = iso === todayIso;
+              const evs = eventsByDate.get(iso) || [];
+              const ext = intervalsByDate.get(iso) || [];
+              const over = drag?.overDate === iso;
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  data-drop-date={iso}
+                  onClick={() => setSelectedDate(iso)}
+                  aria-pressed={isSel}
+                  aria-label={`${WEEKDAY_LONG[d.getDay()]} ${d.getDate()} ${MONTH_GEN[d.getMonth()]}, treningów: ${evs.length + ext.length}`}
+                  className={`h-[62px] rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                    over
+                      ? 'bg-brand-soft ring-2 ring-brand'
+                      : isSel
+                        ? 'bg-ink text-surface'
+                        : isToday
+                          ? 'bg-brand-soft text-brand-strong'
+                          : 'text-ink'
+                  }`}
+                >
+                  <span className={`text-[11px] font-semibold ${isSel ? 'opacity-80' : 'text-ink-faint'}`}>{DAY_HEADERS[i]}</span>
+                  <span className="font-mono-tabular text-base font-bold">{d.getDate()}</span>
+                  <span className="flex gap-0.5 h-1.5">
+                    {evs.slice(0, 3).map((ev) => (
+                      <span
+                        key={ev.id}
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          ev.status === 'completed' ? 'bg-green-500' : ev.type === 'trex' ? 'bg-sky-500' : 'bg-brand'
+                        }`}
+                      />
+                    ))}
+                    {ext.slice(0, 1).map((x) => (
+                      <span key={x.key} className="w-1.5 h-1.5 rounded-full bg-green-600" />
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
           </div>
+          <button
+            type="button"
+            onClick={() => shiftWeek(1)}
+            aria-label="Następny tydzień"
+            className="w-7 h-12 shrink-0 flex items-center justify-center text-ink-faint cursor-pointer"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Łączny czas</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-slate-900">
-            {monthStats.totalHours} h
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500">Wykonane sesje</div>
-          <div className="mt-1 text-2xl font-bold font-mono-tabular text-slate-900">
-            {monthStats.completedCount} / {monthStats.totalCount}
-          </div>
-        </div>
-      </div>
+        <p className="m-0 px-1 text-[11px] text-ink-faint">Przytrzymaj trening i przeciągnij na inny dzień.</p>
+      </section>
 
-      {/* Calendar Grid */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-          <h2 className="font-display text-lg font-bold text-slate-900 capitalize">{monthLabel}</h2>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col xl:flex-row gap-5 lg:gap-6 xl:items-start">
+        {/* ===== Desktop: siatka ===== */}
+        <section className="hidden lg:flex card-vl flex-1 min-w-0 !gap-4" aria-label="Kalendarz treningów">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={prevMonth}
-              className="p-2 border border-slate-200 rounded-lg hover:bg-slate-50"
-              aria-label="Poprzedni miesiąc"
+              onClick={() => shift(-1)}
+              aria-label="Poprzedni okres"
+              className="w-10 h-10 rounded-[10px] border border-line-strong bg-surface flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => {
-                const d = new Date();
-                setYear(d.getFullYear());
-                setMonth(d.getMonth());
-              }}
-              className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg hover:bg-slate-50"
-            >
-              Dzisiaj
-            </button>
-            <button
-              type="button"
-              onClick={nextMonth}
-              className="p-2 border border-slate-200 rounded-lg hover:bg-slate-50"
-              aria-label="Następny miesiąc"
+              onClick={() => shift(1)}
+              aria-label="Następny okres"
+              className="w-10 h-10 rounded-[10px] border border-line-strong bg-surface flex items-center justify-center cursor-pointer hover:bg-surface-subtle"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 border-b border-slate-200 text-[11px] text-slate-600">
-          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-orange-200 border border-orange-300" />Rower (plan)</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-200 border border-sky-300" />Siłowy Trex</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-200 border border-emerald-300" />Oznaczony jako wykonany</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" />Jazda z Intervals.icu</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-violet-200 border border-violet-300" />Plan z Intervals.icu</span>
-          <span className="text-slate-400">Wyblakłe = minione, nieodhaczone</span>
-        </div>
-
-        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
-          {DAY_HEADERS.map((d) => (
-            <div key={d} className="py-2 text-center text-xs font-semibold text-slate-500">
-              {d}
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayIso)}
+              className="h-10 px-3.5 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle"
+            >
+              Dziś
+            </button>
+            <h2 className="m-0 ml-2 font-display text-lg font-bold">{rangeLabel}</h2>
+            <div className="flex-1" />
+            <div role="group" aria-label="Widok" className="flex p-1 rounded-[10px] bg-line">
+              {(['week', 'month'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setView(v)}
+                  aria-pressed={view === v}
+                  className={`h-8 px-3.5 rounded-lg text-[13px] font-semibold cursor-pointer ${
+                    view === v ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted'
+                  }`}
+                >
+                  {v === 'week' ? 'Tydzień' : 'Miesiąc'}
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
 
-        <div className="grid grid-cols-7 divide-x divide-y divide-slate-100">
-          {gridDays.map((dateIso) => {
-            const isCurrentMonth = dateIso.startsWith(monthPrefix);
-            const isToday = dateIso === new Date().toISOString().slice(0, 10);
-            const dayEvents = eventsByDate.get(dateIso) || [];
-            const dayNum = Number(dateIso.slice(8, 10));
-
-            return (
-              <div
-                key={dateIso}
-                className={`min-h-[112px] p-2 flex flex-col justify-between ${
-                  isCurrentMonth ? 'bg-white' : 'bg-slate-50/70'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`text-xs font-mono-tabular ${
-                      isToday
-                        ? 'px-1.5 py-0.5 rounded bg-orange-600 text-white font-bold'
-                        : isCurrentMonth
-                          ? 'text-slate-700 font-medium'
-                          : 'text-slate-400'
+          {view === 'week' ? (
+            <div className="grid grid-cols-7 gap-2">
+              {weekDays.map((iso, i) => {
+                const evs = eventsByDate.get(iso) || [];
+                const ext = intervalsByDate.get(iso) || [];
+                const over = drag?.overDate === iso;
+                const isSel = iso === selectedDate;
+                return (
+                  <div
+                    key={iso}
+                    data-drop-date={iso}
+                    className={`group flex flex-col gap-1.5 rounded-xl border p-2 min-h-[380px] transition-colors ${
+                      over
+                        ? 'border-brand bg-brand-soft'
+                        : isSel
+                          ? 'border-brand-line bg-surface'
+                          : 'border-line bg-surface-subtle'
                     }`}
                   >
-                    {dayNum}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setAddingDate(dateIso)}
-                    className="p-1 text-slate-400 hover:text-orange-600 rounded transition-colors"
-                    title="Dodaj trening w tym dniu"
-                    aria-label={`Dodaj trening ${dateIso}`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="mt-1.5 space-y-1">
-                  {dayEvents.map((ev) => (
                     <button
-                      key={ev.id}
                       type="button"
-                      onClick={() => openEditEvent(ev)}
-                      className={`w-full text-left px-2 py-1 rounded text-[11px] border transition-colors ${
-                        ev.status === 'completed'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                          : ev.status === 'skipped'
-                            ? 'bg-slate-50 border-slate-200 text-slate-400 line-through'
-                            : ev.type === 'trex'
-                              ? 'bg-sky-50 border-sky-200 text-sky-900'
-                              : 'bg-orange-50/80 border-orange-200 text-slate-900'
-                      } ${ev.date < todayIso && ev.status === 'planned' ? 'opacity-60' : ''}`}
+                      onClick={() => setSelectedDate(iso)}
+                      className="flex items-center justify-between gap-1 px-0.5 pb-1 cursor-pointer"
+                      aria-label={`Pokaż dzień ${iso}`}
                     >
-                      <div className="font-semibold truncate">{ev.title}</div>
-                      <div className="font-mono-tabular text-[10px] text-slate-600 flex items-center justify-between">
-                        <span>
-                          {ev.durationMin}m · {ev.targetTss} TSS
-                        </span>
-                        {ev.strengthSession && <span>Sesja {ev.strengthSession}</span>}
-                        {ev.source === 'intervals' && <span className="text-violet-700">Intervals</span>}
-                      </div>
+                      <span className="text-xs font-semibold text-ink-muted">{DAY_HEADERS[i]}</span>
+                      {dayNumBadge(iso)}
                     </button>
-                  ))}
-                  {(intervalsByDate.get(dateIso) || []).map((item) => (
+                    {evs.map((ev) => renderTile(ev))}
+                    {ext.map((x) => renderExternal(x))}
+                    <button
+                      type="button"
+                      onClick={() => setAddingDate(iso)}
+                      aria-label={`Dodaj trening ${iso}`}
+                      className="mt-auto h-8 rounded-lg border border-dashed border-line-strong text-ink-faint text-xs font-semibold opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-brand-strong hover:border-brand cursor-pointer inline-flex items-center justify-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Dodaj
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div>
+              <div className="grid grid-cols-7 gap-1 pb-1">
+                {DAY_HEADERS.map((d) => (
+                  <div key={d} className="text-center text-xs font-semibold text-ink-muted py-1">
+                    {d}
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1">
+                {gridDays.map((iso) => {
+                  const inMonth = iso.startsWith(monthPrefix);
+                  const evs = eventsByDate.get(iso) || [];
+                  const ext = intervalsByDate.get(iso) || [];
+                  const over = drag?.overDate === iso;
+                  const isSel = iso === selectedDate;
+                  const shown = evs.slice(0, 3);
+                  const more = evs.length - shown.length + ext.length;
+                  return (
                     <div
-                      key={item.key}
-                      title={`${item.kind === 'done' ? 'Wykonane (Intervals.icu)' : 'Plan w Intervals.icu'}: ${item.label} ${item.meta}`}
-                      className={`px-2 py-1 rounded text-[11px] border ${
-                        item.kind === 'done'
-                          ? 'bg-emerald-600 border-emerald-700 text-white'
-                          : 'bg-violet-50 border-violet-200 text-violet-900'
+                      key={iso}
+                      data-drop-date={iso}
+                      onClick={() => setSelectedDate(iso)}
+                      className={`min-h-[104px] rounded-lg border p-1.5 flex flex-col gap-1 cursor-pointer transition-colors ${
+                        over
+                          ? 'border-brand bg-brand-soft'
+                          : isSel
+                            ? 'border-brand-line bg-surface'
+                            : inMonth
+                              ? 'border-line bg-surface'
+                              : 'border-transparent bg-surface-subtle'
                       }`}
                     >
-                      <div className="font-semibold truncate">
-                        {item.kind === 'done' ? '✓ ' : ''}
-                        {item.label}
-                      </div>
-                      <div className="font-mono-tabular text-[10px] opacity-80 truncate">{item.meta}</div>
+                      <span className={inMonth ? '' : 'opacity-50'}>{dayNumBadge(iso)}</span>
+                      {shown.map((ev) => renderTile(ev, true))}
+                      {ext.length > 0 && evs.length < 3 && renderExternal(ext[0], true)}
+                      {more > (ext.length > 0 && evs.length < 3 ? 1 : 0) && (
+                        <span className="text-[11px] font-semibold text-ink-muted px-1">
+                          +{more - (ext.length > 0 && evs.length < 3 ? 1 : 0)} więcej
+                        </span>
+                      )}
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-orange-100 border border-orange-200" />Rower (plan)</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-100 border border-sky-200" />TREX</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-green-100 border border-green-200" />Wykonany</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-green-600" />Jazda z Intervals.icu</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-violet-100 border border-violet-200" />Plan z Intervals.icu</span>
+            <span className="text-ink-faint">Przeciągnij trening, aby zmienić dzień</span>
+          </div>
+        </section>
+
+        {/* ===== Panel dnia ===== */}
+        <div className="w-full xl:w-[340px] xl:shrink-0">{dayPanel}</div>
       </div>
 
+      {/* Duch przeciąganego treningu */}
+      {drag && (
+        <div
+          aria-hidden="true"
+          className="fixed z-50 pointer-events-none px-3 py-2 rounded-lg bg-ink text-surface text-xs font-semibold shadow-xl max-w-[220px] truncate"
+          style={{ left: drag.x + 14, top: drag.y + 14 }}
+        >
+          {drag.item.title}
+          {drag.overDate && drag.overDate !== drag.item.date && (
+            <span className="block font-normal opacity-80">
+              → {WEEKDAY_LONG[parseIso(drag.overDate).getDay()]} {parseIso(drag.overDate).getDate()}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Przenieś trening (bez przeciągania) */}
+      {moveTarget && (
+        <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-slate-950/60 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="move-title">
+          <div className="w-full sm:max-w-md bg-surface rounded-t-2xl sm:rounded-2xl p-5 flex flex-col gap-4 shadow-xl">
+            <div>
+              <h3 id="move-title" className="m-0 font-display text-lg font-bold">Przenieś trening</h3>
+              <p className="m-0 mt-1 text-sm text-ink-muted">{moveTarget.title}</p>
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: 7 }, (_, i) => addDays(mondayOf(moveTarget.date), i)).map((iso, i) => {
+                const active = iso === moveDate;
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    onClick={() => setMoveDate(iso)}
+                    aria-pressed={active}
+                    className={`h-14 rounded-xl flex flex-col items-center justify-center text-xs font-semibold cursor-pointer border ${
+                      active ? 'bg-brand text-on-brand border-brand' : iso === moveTarget.date ? 'border-line-strong text-ink-faint' : 'border-line text-ink'
+                    }`}
+                  >
+                    {DAY_HEADERS[i]}
+                    <span className="font-mono-tabular text-sm font-bold">{parseIso(iso).getDate()}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-ink-muted">
+              Albo wybierz datę
+              <input
+                type="date"
+                value={moveDate}
+                onChange={(e) => setMoveDate(e.target.value)}
+                className="h-11 px-3 rounded-[10px] border border-line-strong bg-surface text-sm font-mono-tabular text-ink"
+              />
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setMoveTarget(null)}
+                className="flex-1 h-12 rounded-[10px] border border-line-strong bg-surface text-[15px] font-semibold cursor-pointer"
+              >
+                Anuluj
+              </button>
+              <button
+                type="button"
+                disabled={!moveDate || moveDate === moveTarget.date}
+                onClick={async () => {
+                  const ev = moveTarget;
+                  setMoveTarget(null);
+                  await moveEvent(ev, moveDate);
+                }}
+                className="flex-1 h-12 rounded-[10px] bg-brand text-on-brand text-[15px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                Przenieś
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Edit Event Modal */}
+
       {selectedEvent && editDraft && (
         <div
           className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-4"
