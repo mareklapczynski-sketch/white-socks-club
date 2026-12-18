@@ -180,6 +180,43 @@
       padding: 24px;
     }
   }
+  /* Przyciski (Btn / Secondary, Btn / Primary) */
+  .btn-vl,
+  .btn-vl-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 150ms, border-color 150ms;
+  }
+  .btn-vl {
+    background: var(--vl-surface);
+    border: 1px solid var(--vl-line-strong);
+    color: var(--vl-ink);
+  }
+  .btn-vl:hover:not(:disabled) {
+    background: var(--vl-surface-subtle);
+  }
+  .btn-vl-primary {
+    background: var(--vl-brand);
+    border: 0;
+    color: var(--vl-on-brand);
+    font-weight: 700;
+  }
+  .btn-vl-primary:hover:not(:disabled) {
+    background: var(--vl-brand-hover);
+  }
+  .btn-vl:disabled,
+  .btn-vl-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
   .eyebrow-vl {
     font-size: 11px;
     font-weight: 700;

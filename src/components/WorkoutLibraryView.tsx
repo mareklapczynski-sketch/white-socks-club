@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Copy, Download, Plus, Save, Search, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarPlus,
+  Copy,
+  Download,
+  Pencil,
+  Plus,
+  Save,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import {
   computeZoneFromFtpPct,
   recalculateWorkoutMetrics,
@@ -7,6 +17,7 @@ import {
 } from '../data/trainerWorkouts';
 import { TrainerWorkout, WorkoutCategory, WorkoutInterval } from '../types/training';
 import { exportWorkoutToZwo, triggerFileDownload } from '../utils/exporters';
+import { ZoneProfile } from './charts/ZoneProfile';
 import { WorkoutChart } from './WorkoutChart';
 
 interface WorkoutLibraryViewProps {
@@ -28,6 +39,36 @@ const CATEGORIES: Array<{ id: 'all' | WorkoutCategory; label: string }> = [
   { id: 'recovery', label: 'Regeneracja' },
 ];
 
+const CATEGORY_CHIP: Record<WorkoutCategory, string> = {
+  recovery: 'bg-slate-100 text-slate-700',
+  endurance: 'bg-blue-50 text-blue-700',
+  tempo: 'bg-green-50 text-green-700',
+  sweetspot: 'bg-amber-50 text-amber-800',
+  threshold: 'bg-orange-50 text-orange-800',
+  vo2max: 'bg-red-50 text-red-700',
+  anaerobic: 'bg-purple-50 text-purple-700',
+};
+
+function todayLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function hm(min: number) {
+  return `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
+}
+
+function segDuration(sec: number) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return s > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${m} min`;
+}
+
+const fmtIf = (v: number) => v.toFixed(2).replace('.', ',');
+
+const inputCls =
+  'h-10 px-3 rounded-[10px] border border-line-strong bg-surface text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand';
+
 export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
   workouts,
   ftpWatts,
@@ -37,12 +78,11 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
 }) => {
   const [filterCat, setFilterCat] = useState<'all' | WorkoutCategory>('all');
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string>(workouts[0]?.id ?? '');
+  const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<TrainerWorkout | null>(null);
   const [isNewMode, setIsNewMode] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [scheduleDate, setScheduleDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [scheduleDate, setScheduleDate] = useState(todayLocal);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -55,10 +95,21 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
     });
   }, [workouts, filterCat, search]);
 
-  const activeWorkout = useMemo(() => {
-    if (editing) return editing;
-    return workouts.find((w) => w.id === selectedId) || filtered[0] || workouts[0] || null;
-  }, [editing, workouts, selectedId, filtered]);
+  const activeWorkout = editing || (openId ? workouts.find((w) => w.id === openId) || null : null);
+
+  const goBack = () => {
+    setEditing(null);
+    setIsNewMode(false);
+    setOpenId(null);
+    window.scrollTo({ top: 0 });
+  };
+
+  const openWorkout = (id: string) => {
+    setEditing(null);
+    setIsNewMode(false);
+    setOpenId(id);
+    window.scrollTo({ top: 0 });
+  };
 
   const startEdit = (w: TrainerWorkout) => {
     setEditing({
@@ -66,7 +117,6 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
       intervals: w.intervals.map((seg) => ({ ...seg })),
     });
     setIsNewMode(false);
-    setStatusMessage(null);
   };
 
   const startCreateNew = () => {
@@ -89,7 +139,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
       ...metrics,
     });
     setIsNewMode(true);
-    setStatusMessage(null);
+    window.scrollTo({ top: 0 });
   };
 
   const duplicateWorkout = (w: TrainerWorkout) => {
@@ -101,7 +151,6 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
       intervals: w.intervals.map((seg, i) => ({ ...seg, id: `${seg.id}_c${i}` })),
     });
     setIsNewMode(true);
-    setStatusMessage(null);
   };
 
   const updateEditingInterval = (idx: number, patch: Partial<WorkoutInterval>) => {
@@ -113,11 +162,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
       return updated;
     });
     const metrics = recalculateWorkoutMetrics(nextIntervals);
-    setEditing({
-      ...editing,
-      intervals: nextIntervals,
-      ...metrics,
-    });
+    setEditing({ ...editing, intervals: nextIntervals, ...metrics });
   };
 
   const addIntervalRow = () => {
@@ -149,407 +194,409 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
     setSaving(true);
     try {
       await onSaveWorkout(editing, isNewMode);
-      setSelectedId(editing.id);
+      setOpenId(editing.id);
       setEditing(null);
       setIsNewMode(false);
-      setStatusMessage('Zapisano zmiany w bazie treningów.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSchedule = async () => {
-    if (!activeWorkout) return;
-    await onScheduleWorkout(activeWorkout, scheduleDate);
-    setStatusMessage(`Dodano „${activeWorkout.title}” do kalendarza na dzień ${scheduleDate}.`);
-  };
+  /* =================== SZCZEGÓŁY / EDYTOR =================== */
+  if (activeWorkout) {
+    const w = activeWorkout;
+    const avgW = Math.round(
+      (w.intervals.reduce((a, s) => a + s.powerPctFtp * s.durationSec, 0) /
+        Math.max(1, w.intervals.reduce((a, s) => a + s.durationSec, 0)) /
+        100) *
+        ftpWatts
+    );
+    const isEditing = Boolean(editing);
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
-            Baza Treningów na Trenażer
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Gotowe jednostki kolarskie skalowane do Twojego FTP ({ftpWatts} W) oraz edytor
-            interwałów i eksport do formatu ZWO.
-          </p>
-        </div>
-
+    return (
+      <div className="flex flex-col gap-5 lg:gap-6 pb-24 lg:pb-0">
         <button
           type="button"
-          onClick={startCreateNew}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors whitespace-nowrap shrink-0 self-start md:self-auto"
+          onClick={goBack}
+          className="self-start inline-flex items-center gap-1.5 h-9 text-sm font-semibold text-ink-muted hover:text-ink cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          <span>Nowy trening</span>
+          <ArrowLeft className="w-4 h-4" />
+          Treningi
         </button>
-      </div>
 
-      {/* Filters & Search */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`inline-flex items-center h-6 px-2.5 rounded-full text-xs font-semibold ${CATEGORY_CHIP[w.category]}`}>
+                {WORKOUT_CATEGORY_LABELS[w.category]}
+              </span>
+              <span className="text-xs text-ink-faint">{w.isCustom ? 'Własny trening' : 'Baza VeloLab'}</span>
+              {isEditing && (
+                <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-brand-soft text-brand-strong text-xs font-semibold">
+                  {isNewMode ? 'Nowy — niezapisany' : 'Edycja'}
+                </span>
+              )}
+            </div>
+            {isEditing ? (
+              <input
+                type="text"
+                value={w.title}
+                onChange={(e) => setEditing({ ...w, title: e.target.value })}
+                aria-label="Nazwa treningu"
+                className={`${inputCls} !h-12 font-display !text-xl font-bold w-full sm:w-[480px]`}
+              />
+            ) : (
+              <h1 className="m-0 font-display text-[24px] lg:text-[32px] font-bold tracking-[-0.02em]">{w.title}</h1>
+            )}
+          </div>
+
+          {!isEditing && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => startEdit(w)} className="btn-vl">
+                <Pencil className="w-4 h-4" />
+                Edytuj
+              </button>
+              <button type="button" onClick={() => duplicateWorkout(w)} className="btn-vl">
+                <Copy className="w-4 h-4" />
+                Klonuj
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerFileDownload(
+                    `${w.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.zwo`,
+                    exportWorkoutToZwo(w),
+                    'application/xml'
+                  )
+                }
+                className="btn-vl"
+              >
+                <Download className="w-4 h-4" />
+                .ZWO
+              </button>
+              {w.isCustom && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteWorkout(w.id)}
+                  aria-label="Usuń własny trening"
+                  title="Usuń własny trening"
+                  className="btn-vl !px-0 w-10 justify-center text-red-700"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+        </header>
+
+        {/* Metryki */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            { label: 'Czas', value: `${hm(w.durationMin)} h` },
+            { label: 'TSS', value: String(w.tss) },
+            { label: 'IF', value: fmtIf(w.intensityFactor) },
+            { label: 'Śr. moc', value: `${avgW} W` },
+          ].map((m) => (
+            <div key={m.label} className="card-vl !p-4 !gap-1">
+              <span className="text-xs text-ink-muted">{m.label}</span>
+              <span className="font-mono-tabular text-2xl font-bold">{m.value}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Profil */}
+        <section className="card-vl" aria-labelledby="wk-profile">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="wk-profile" className="eyebrow-vl m-0">Profil treningu</h2>
+            <span className="font-mono-tabular text-xs text-ink-muted">FTP {ftpWatts} W</span>
+          </div>
+          <WorkoutChart intervals={w.intervals} ftpWatts={ftpWatts} height={180} />
+          {isEditing ? (
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink-muted">
+              Opis i wskazówki ERG
+              <textarea
+                rows={2}
+                value={w.description}
+                onChange={(e) => setEditing({ ...w, description: e.target.value })}
+                className="px-3 py-2 rounded-[10px] border border-line-strong bg-surface text-sm font-normal text-ink focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              />
+            </label>
+          ) : (
+            w.description && <p className="m-0 text-sm text-ink-muted leading-relaxed">{w.description}</p>
+          )}
+          {isEditing && (
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink-muted sm:max-w-xs">
+              Kategoria
+              <select
+                value={w.category}
+                onChange={(e) => setEditing({ ...w, category: e.target.value as WorkoutCategory })}
+                className={`${inputCls} font-normal`}
+              >
+                {Object.entries(WORKOUT_CATEGORY_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </section>
+
+        {/* Interwały */}
+        <section className="card-vl" aria-labelledby="wk-intervals">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="wk-intervals" className="eyebrow-vl m-0">
+              Interwały · {w.intervals.length}
+            </h2>
+            {isEditing && (
+              <button type="button" onClick={addIntervalRow} disabled={w.intervals.length >= 40} className="btn-vl">
+                <Plus className="w-4 h-4" />
+                Interwał
+              </button>
+            )}
+          </div>
+
+          {isEditing ? (
+            <div className="flex flex-col gap-2">
+              <div className="hidden sm:grid grid-cols-[1fr_96px_88px_88px_80px_40px] gap-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                <span>Nazwa</span>
+                <span>Czas (s)</span>
+                <span>% FTP</span>
+                <span>Kadencja</span>
+                <span className="text-right">Moc</span>
+                <span />
+              </div>
+              {w.intervals.map((seg, idx) => (
+                <div
+                  key={seg.id + '_' + idx}
+                  className="grid grid-cols-[1fr_1fr_1fr_40px] sm:grid-cols-[1fr_96px_88px_88px_80px_40px] gap-2 items-center p-2 rounded-xl bg-surface-subtle border border-line"
+                >
+                  <div className="col-span-4 sm:col-span-1 flex items-center gap-2 min-w-0">
+                    <span className={`w-1.5 self-stretch rounded-full bg-zone-${Math.min(7, Math.max(1, seg.zone))}`} aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={seg.label}
+                      onChange={(e) => updateEditingInterval(idx, { label: e.target.value })}
+                      aria-label={`Nazwa interwału ${idx + 1}`}
+                      className={`${inputCls} w-full min-w-0`}
+                    />
+                  </div>
+                  <input
+                    type="number"
+                    min={10}
+                    max={7200}
+                    step={10}
+                    value={seg.durationSec}
+                    onChange={(e) => updateEditingInterval(idx, { durationSec: Number(e.target.value) || 60 })}
+                    aria-label={`Czas interwału ${idx + 1} w sekundach`}
+                    className={`${inputCls} w-full font-mono-tabular`}
+                  />
+                  <input
+                    type="number"
+                    min={35}
+                    max={220}
+                    value={seg.powerPctFtp}
+                    onChange={(e) => updateEditingInterval(idx, { powerPctFtp: Number(e.target.value) || 60 })}
+                    aria-label={`Moc interwału ${idx + 1} w procentach FTP`}
+                    className={`${inputCls} w-full font-mono-tabular`}
+                  />
+                  <input
+                    type="number"
+                    min={45}
+                    max={130}
+                    value={seg.cadenceRpm ?? 90}
+                    onChange={(e) => updateEditingInterval(idx, { cadenceRpm: Number(e.target.value) || 90 })}
+                    aria-label={`Kadencja interwału ${idx + 1}`}
+                    className={`${inputCls} w-full font-mono-tabular hidden sm:block`}
+                  />
+                  <span className="hidden sm:block text-right font-mono-tabular text-sm font-semibold text-brand-strong">
+                    {Math.round((ftpWatts * seg.powerPctFtp) / 100)} W
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeIntervalRow(idx)}
+                    disabled={w.intervals.length <= 1}
+                    aria-label={`Usuń interwał ${idx + 1}`}
+                    className="w-10 h-10 rounded-[10px] flex items-center justify-center text-ink-faint hover:text-red-700 hover:bg-red-50 disabled:opacity-30 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto -mx-1">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] uppercase tracking-wide text-ink-faint">
+                    <th className="py-2 px-1 font-semibold">Odcinek</th>
+                    <th className="py-2 px-1 font-semibold text-right">Czas</th>
+                    <th className="py-2 px-1 font-semibold text-right">% FTP</th>
+                    <th className="py-2 px-1 font-semibold text-right">Moc</th>
+                    <th className="py-2 px-1 font-semibold text-right hidden sm:table-cell">Kadencja</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono-tabular">
+                  {w.intervals.map((seg, i) => (
+                    <tr key={seg.id + '_' + i} className="border-t border-line">
+                      <td className="py-2.5 px-1 font-sans font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <span className={`w-2.5 h-2.5 rounded-sm shrink-0 bg-zone-${Math.min(7, Math.max(1, seg.zone))}`} aria-hidden="true" />
+                          {seg.label}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-1 text-right text-ink-muted">{segDuration(seg.durationSec)}</td>
+                      <td className="py-2.5 px-1 text-right">{seg.powerPctFtp}%</td>
+                      <td className="py-2.5 px-1 text-right font-semibold text-brand-strong">
+                        {Math.round((ftpWatts * seg.powerPctFtp) / 100)} W
+                      </td>
+                      <td className="py-2.5 px-1 text-right text-ink-muted hidden sm:table-cell">{seg.cadenceRpm ?? 90} rpm</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Pasek akcji: zapis lub dodanie do kalendarza — na telefonie przyklejony do dołu */}
+        <div className="fixed lg:static inset-x-0 bottom-[calc(68px+env(safe-area-inset-bottom))] lg:bottom-auto z-20 bg-surface lg:bg-transparent border-t border-line lg:border-0 px-4 py-3 lg:p-0">
+          {isEditing ? (
+            <div className="flex gap-2 lg:justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setIsNewMode(false);
+                }}
+                className="btn-vl flex-1 lg:flex-none justify-center !h-12 lg:!h-10"
+              >
+                Anuluj
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving || !w.title.trim()}
+                className="btn-vl-primary flex-1 lg:flex-none justify-center !h-12 lg:!h-10"
+              >
+                <Save className="w-4 h-4" />
+                {saving ? 'Zapisuję…' : isNewMode ? 'Zapisz trening' : 'Zapisz zmiany'}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 lg:justify-end">
+              <label htmlFor="schedule-date" className="sr-only lg:not-sr-only text-sm font-semibold text-ink-muted">
+                Zaplanuj na
+              </label>
+              <input
+                id="schedule-date"
+                type="date"
+                value={scheduleDate}
+                onChange={(e) => setScheduleDate(e.target.value)}
+                className={`${inputCls} !h-12 lg:!h-10 font-mono-tabular`}
+              />
+              <button
+                type="button"
+                onClick={() => onScheduleWorkout(w, scheduleDate)}
+                disabled={!scheduleDate}
+                className="btn-vl-primary flex-1 lg:flex-none justify-center !h-12 lg:!h-10"
+              >
+                <CalendarPlus className="w-4 h-4" />
+                Dodaj do kalendarza
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* =================== LISTA =================== */
+  return (
+    <div className="flex flex-col gap-5 lg:gap-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="sr-only lg:not-sr-only m-0 font-display text-[32px] font-bold tracking-[-0.02em]">Treningi</h1>
+          <span className="text-sm text-ink-muted">
+            {workouts.length} treningów na trenażer · moc liczona z FTP {ftpWatts} W
+          </span>
+        </div>
+        <button type="button" onClick={startCreateNew} className="btn-vl-primary">
+          <Plus className="w-4 h-4" strokeWidth={2.4} />
+          Nowy trening
+        </button>
+      </header>
+
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <label className="relative w-full lg:w-72 shrink-0">
+          <span className="sr-only">Szukaj treningu</span>
+          <Search className="w-4 h-4 text-ink-faint absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Szukaj treningu…"
+            className={`${inputCls} w-full pl-9`}
+          />
+        </label>
+        <div role="group" aria-label="Kategoria" className="flex gap-2 overflow-x-auto -mx-4 px-4 lg:mx-0 lg:px-0 pb-1 lg:pb-0 lg:flex-wrap">
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => setFilterCat(cat.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              aria-pressed={filterCat === cat.id}
+              className={`shrink-0 h-9 px-3.5 rounded-full text-[13px] font-semibold border cursor-pointer transition-colors ${
                 filterCat === cat.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-ink text-surface border-ink'
+                  : 'bg-surface text-ink-secondary border-line-strong hover:border-ink-faint'
               }`}
             >
               {cat.label}
             </button>
           ))}
         </div>
-
-        <div className="relative w-full lg:w-72 shrink-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Szukaj treningu..."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
-          />
-        </div>
       </div>
 
-      {statusMessage && (
-        <div className="px-4 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800">
-          {statusMessage}
+      {filtered.length === 0 ? (
+        <div className="card-vl items-center text-center py-12">
+          <Search className="w-8 h-8 text-ink-faint" aria-hidden="true" />
+          <p className="m-0 font-semibold">Brak treningów dla tych filtrów</p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setFilterCat('all');
+            }}
+            className="btn-vl"
+          >
+            Wyczyść filtry
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filtered.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              onClick={() => openWorkout(w.id)}
+              className="card-vl !gap-3 text-left cursor-pointer hover:border-line-strong hover:shadow-md transition-shadow"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={`inline-flex items-center h-6 px-2.5 rounded-full text-xs font-semibold ${CATEGORY_CHIP[w.category]}`}>
+                  {WORKOUT_CATEGORY_LABELS[w.category]}
+                </span>
+                {w.isCustom && <span className="text-xs font-semibold text-ink-faint">Własny</span>}
+              </div>
+              <h3 className="m-0 text-base font-bold leading-snug">{w.title}</h3>
+              <ZoneProfile intervals={w.intervals} height={56} />
+              <span className="font-mono-tabular text-[13px] text-ink-secondary">
+                {hm(w.durationMin)} h · TSS {w.tss} · IF {fmtIf(w.intensityFactor)}
+              </span>
+            </button>
+          ))}
         </div>
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left List */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
-          {filtered.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">
-              Brak treningów pasujących do wybranych kryteriów.
-            </div>
-          ) : (
-            filtered.map((w) => {
-              const isSelected = activeWorkout?.id === w.id && !editing;
-              return (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => {
-                    setEditing(null);
-                    setIsNewMode(false);
-                    setSelectedId(w.id);
-                    setStatusMessage(null);
-                  }}
-                  className={`w-full text-left px-5 py-4 transition-colors ${
-                    isSelected ? 'bg-orange-50/70' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs text-slate-500">
-                        {WORKOUT_CATEGORY_LABELS[w.category]} · {w.isCustom ? 'Własny' : 'Baza podstawowa'}
-                      </p>
-                      <h3 className="mt-0.5 text-sm font-semibold text-slate-900 truncate">
-                        {w.title}
-                      </h3>
-                    </div>
-                    <div className="text-right font-mono-tabular text-xs text-slate-700 shrink-0">
-                      <div className="font-semibold">{w.durationMin} min</div>
-                      <div className="text-slate-500">{w.tss} TSS</div>
-                    </div>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        {/* Right Inspector & Editor */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-6">
-          {!activeWorkout ? (
-            <div className="py-12 text-center text-sm text-slate-500">
-              Wybierz jednostkę z listy lub utwórz nowy trening.
-            </div>
-          ) : editing ? (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                <h2 className="font-display text-lg font-bold text-slate-900">
-                  {isNewMode ? 'Tworzenie treningu na trenażer' : 'Modyfikacja interwałów'}
-                </h2>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditing(null);
-                      setIsNewMode(false);
-                    }}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
-                  >
-                    Anuluj
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSave}
-                    disabled={saving}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>{saving ? 'Zapisywanie...' : 'Zapisz trening'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Nazwa jednostki
-                  </label>
-                  <input
-                    type="text"
-                    value={editing.title}
-                    onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Kategoria fizjologiczna
-                  </label>
-                  <select
-                    value={editing.category}
-                    onChange={(e) =>
-                      setEditing({ ...editing, category: e.target.value as WorkoutCategory })
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-                  >
-                    {Object.entries(WORKOUT_CATEGORY_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Opis / wskazówki ERG
-                </label>
-                <textarea
-                  rows={2}
-                  value={editing.description}
-                  onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-                />
-              </div>
-
-              <WorkoutChart intervals={editing.intervals} ftpWatts={ftpWatts} height={140} />
-
-              <div className="flex items-center justify-between text-xs text-slate-600 font-mono-tabular">
-                <span>
-                  Czas: <strong>{editing.durationMin} min</strong> · Szac. TSS:{' '}
-                  <strong>{editing.tss}</strong> · IF: <strong>{editing.intensityFactor}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={addIntervalRow}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 font-sans font-medium text-orange-700 bg-orange-50 rounded-lg hover:bg-orange-100"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Dodaj blok</span>
-                </button>
-              </div>
-
-              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                {editing.intervals.map((seg, idx) => (
-                  <div
-                    key={seg.id + '_' + idx}
-                    className="grid grid-cols-12 gap-2 items-center p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                  >
-                    <input
-                      type="text"
-                      value={seg.label}
-                      onChange={(e) => updateEditingInterval(idx, { label: e.target.value })}
-                      className="col-span-4 px-2 py-1.5 bg-white border border-slate-200 rounded"
-                      aria-label="Nazwa bloku"
-                    />
-                    <div className="col-span-3 flex items-center gap-1">
-                      <input
-                        type="number"
-                        min={10}
-                        max={7200}
-                        step={10}
-                        value={seg.durationSec}
-                        onChange={(e) =>
-                          updateEditingInterval(idx, { durationSec: Number(e.target.value) || 60 })
-                        }
-                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono-tabular"
-                        aria-label="Czas w sekundach"
-                      />
-                      <span className="text-slate-500">s</span>
-                    </div>
-                    <div className="col-span-2 flex items-center gap-1">
-                      <input
-                        type="number"
-                        min={35}
-                        max={220}
-                        value={seg.powerPctFtp}
-                        onChange={(e) =>
-                          updateEditingInterval(idx, { powerPctFtp: Number(e.target.value) || 60 })
-                        }
-                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono-tabular"
-                        aria-label="Moc procent FTP"
-                      />
-                      <span className="text-slate-500">%</span>
-                    </div>
-                    <div className="col-span-2 flex items-center gap-1">
-                      <input
-                        type="number"
-                        min={45}
-                        max={130}
-                        value={seg.cadenceRpm ?? 90}
-                        onChange={(e) =>
-                          updateEditingInterval(idx, { cadenceRpm: Number(e.target.value) || 90 })
-                        }
-                        className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono-tabular"
-                        aria-label="Kadencja rpm"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeIntervalRow(idx)}
-                      disabled={editing.intervals.length <= 1}
-                      className="col-span-1 flex justify-center text-slate-400 hover:text-rose-600 disabled:opacity-30"
-                      aria-label="Usuń blok"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs text-slate-500">
-                    {WORKOUT_CATEGORY_LABELS[activeWorkout.category]} · {activeWorkout.durationMin} min ·{' '}
-                    {activeWorkout.tss} TSS · IF {activeWorkout.intensityFactor}
-                  </p>
-                  <h2 className="mt-1 font-display text-xl font-bold text-slate-900">
-                    {activeWorkout.title}
-                  </h2>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(activeWorkout)}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
-                  >
-                    Edytuj interwały
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => duplicateWorkout(activeWorkout)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Klonuj</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      triggerFileDownload(
-                        `${activeWorkout.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.zwo`,
-                        exportWorkoutToZwo(activeWorkout),
-                        'application/xml'
-                      )
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Pobierz .ZWO</span>
-                  </button>
-                  {activeWorkout.isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteWorkout(activeWorkout.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
-                      aria-label="Usuń własny trening"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <p className="text-sm text-slate-600 leading-relaxed">{activeWorkout.description}</p>
-
-              <WorkoutChart intervals={activeWorkout.intervals} ftpWatts={ftpWatts} height={180} />
-
-              {/* Schedule Action Bar */}
-              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="schedule-date" className="text-xs font-medium text-slate-600">
-                    Zaplanuj w kalendarzu:
-                  </label>
-                  <input
-                    id="schedule-date"
-                    type="date"
-                    value={scheduleDate}
-                    onChange={(e) => setScheduleDate(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg font-mono-tabular"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSchedule}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap"
-                >
-                  <CalendarPlus className="w-4 h-4" />
-                  <span>Dodaj do kalendarza</span>
-                </button>
-              </div>
-
-              {/* Interval table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-500 text-left">
-                      <th className="py-2 font-medium">Blok</th>
-                      <th className="py-2 font-medium text-right">Czas</th>
-                      <th className="py-2 font-medium text-right">% FTP</th>
-                      <th className="py-2 font-medium text-right">Moc docelowa</th>
-                      <th className="py-2 font-medium text-right">Kadencja</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-mono-tabular">
-                    {activeWorkout.intervals.map((seg, i) => (
-                      <tr key={seg.id + '_' + i} className="hover:bg-slate-50">
-                        <td className="py-2 font-sans text-slate-800 font-medium">{seg.label}</td>
-                        <td className="py-2 text-right text-slate-600">
-                          {Math.floor(seg.durationSec / 60)}m
-                          {seg.durationSec % 60 > 0 ? ` ${seg.durationSec % 60}s` : ''}
-                        </td>
-                        <td className="py-2 text-right text-slate-800">{seg.powerPctFtp}%</td>
-                        <td className="py-2 text-right text-orange-700 font-semibold">
-                          {Math.round((ftpWatts * seg.powerPctFtp) / 100)} W
-                        </td>
-                        <td className="py-2 text-right text-slate-600">{seg.cadenceRpm ?? 90} rpm</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 };
