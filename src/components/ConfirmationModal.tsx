@@ -65,7 +65,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           {details && details.length > 0 && (
             <ul className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5 max-h-44 overflow-y-auto text-xs text-slate-700">
               {details.map((item, idx) => (
-                <li key={idx} className="truncate">
+                <li key={idx} className="break-words">
                   · {item}
                 </li>
               ))}
