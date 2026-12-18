@@ -9,6 +9,10 @@ import { TrexBandColor, TrexExercise } from '../types/training';
 interface TrexScene3DProps {
   exercise: TrexExercise;
   selectedBands: TrexBandColor[];
+  /** Klasa wysokości kontenera (domyślnie 520 px). */
+  heightClass?: string;
+  /** Zwinięty panel sterowania na starcie (np. w trybie ćwiczeń). */
+  compact?: boolean;
 }
 
 type ViewMode = 'exercise' | 'mounting';
@@ -83,7 +87,7 @@ function tryCreateWebGLRenderer(): THREE.WebGLRenderer | null {
   return null;
 }
 
-export const TrexScene3D: React.FC<TrexScene3DProps> = ({ exercise, selectedBands }) => {
+export const TrexScene3D: React.FC<TrexScene3DProps> = ({ exercise, selectedBands, heightClass = 'h-[520px]', compact = false }) => {
   const mountRef = useRef<HTMLDivElement>(null);
 
   const [mode, setMode] = useState<ViewMode>('exercise');
@@ -91,7 +95,7 @@ export const TrexScene3D: React.FC<TrexScene3DProps> = ({ exercise, selectedBand
   const [speed, setSpeed] = useState<number>(1);
   const [explode, setExplode] = useState<number>(0.45);
   const [preset, setPreset] = useState<CameraPreset>('iso');
-  const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
+  const [dockCollapsed, setDockCollapsed] = useState<boolean>(compact);
   const [contextLost, setContextLost] = useState<boolean>(false);
   const [usingCanvasFallback, setUsingCanvasFallback] = useState<boolean>(false);
 
@@ -821,7 +825,7 @@ export const TrexScene3D: React.FC<TrexScene3DProps> = ({ exercise, selectedBand
   };
 
   return (
-    <div className="relative w-full h-[520px] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden select-none">
+    <div className={`relative w-full ${heightClass} rounded-xl border border-line bg-slate-100 overflow-hidden select-none`}>
       {/* Isolated 3D mount container */}
       <div ref={mountRef} className="w-full h-full" />
 
