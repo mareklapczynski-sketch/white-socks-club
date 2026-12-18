@@ -1027,7 +1027,7 @@ export default function App() {
               setPendingConfirm({
                 title: 'Rozłączyć Stravę?',
                 description:
-                  'VeloLab cofnie swój dostęp w Stravie i usunie pobrane jazdy z tej przeglądarki. Dane aplikacji (Client ID) zostaną, więc połączysz się ponownie jednym kliknięciem.',
+                  'White Socks Club cofnie swój dostęp w Stravie i usunie pobrane jazdy z tej przeglądarki. Dane aplikacji (Client ID) zostaną, więc połączysz się ponownie jednym kliknięciem.',
                 confirmLabel: 'Rozłącz',
                 destructive: true,
                 run: async () => {

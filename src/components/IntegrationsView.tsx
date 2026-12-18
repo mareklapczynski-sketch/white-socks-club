@@ -181,7 +181,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = (p) => {
                       strava.com/settings/api
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>{' '}
-                    i utwórz aplikację (nazwa i strona dowolne, np. „VeloLab”).
+                    i utwórz aplikację (nazwa i strona dowolne, np. „White Socks Club”).
                   </li>
                   <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     W polu „Authorization Callback Domain” wpisz:
@@ -232,7 +232,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = (p) => {
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-ink-faint max-w-md">
-                    Dane aplikacji i tokeny zostają w tej przeglądarce, osobno dla każdego zawodnika. VeloLab tylko odczytuje aktywności.
+                    Dane aplikacji i tokeny zostają w tej przeglądarce, osobno dla każdego zawodnika. White Socks Club tylko odczytuje aktywności.
                   </span>
                   <button type="submit" className="btn-vl-primary w-full sm:w-auto">
                     Zaloguj przez Stravę

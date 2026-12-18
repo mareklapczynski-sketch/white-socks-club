@@ -189,7 +189,7 @@ export async function fetchIntervalsCalendar(
 const STRENGTH_TYPES = ['WeightTraining', 'Workout', 'Yoga', 'Pilates'];
 
 /**
- * Zamienia treningi z Intervals.icu na wydarzenia kalendarza VeloLab.
+ * Zamienia treningi z Intervals.icu na wydarzenia kalendarza White Socks Club.
  * Trening jest „wykonany”, gdy Intervals.icu sparował go z aktywnością
  * albo tego dnia jest aktywność tego samego rodzaju.
  */

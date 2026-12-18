@@ -56,7 +56,7 @@ export async function syncEventsToGoogleCalendar(
 
     const body = {
       summary: `${ev.type === 'trex' ? '[TREX] ' : '[Trenażer] '}${ev.title}`,
-      description: `${ev.notes || ''}\nPlanowany czas: ${ev.durationMin} min | TSS: ${ev.targetTss}\nZsynchronizowano z VeloLab`,
+      description: `${ev.notes || ''}\nPlanowany czas: ${ev.durationMin} min | TSS: ${ev.targetTss}\nZsynchronizowano z White Socks Club`,
       start: { dateTime: startDate, timeZone },
       end: { dateTime: endDate, timeZone },
       colorId: ev.type === 'trex' ? '5' : '6',

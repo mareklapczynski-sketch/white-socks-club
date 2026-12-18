@@ -14,7 +14,7 @@ export function exportWorkoutToZwo(workout: TrainerWorkout): string {
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <workout_file>
-  <author>VeloLab</author>
+  <author>White Socks Club</author>
   <name>${safeTitle}</name>
   <description>${safeDesc}</description>
   <sportType>bike</sportType>
@@ -47,7 +47,7 @@ export function exportEventsToIcs(events: CalendarWorkoutEvent[]): string {
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//VeloLab//Cycling Trainer & TREX//PL',
+    'PRODID:-//White Socks Club//Cycling Trainer & TREX//PL',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];

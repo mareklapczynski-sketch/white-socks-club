@@ -51,7 +51,7 @@ const TITLES: Partial<Record<AppTabId, string>> = {
 };
 
 function titleFor(tab: AppTabId) {
-  return TITLES[tab] ?? ALL_NAV.find((n) => n.id === tab)?.label ?? 'VeloLab';
+  return TITLES[tab] ?? ALL_NAV.find((n) => n.id === tab)?.label ?? 'White Socks Club';
 }
 
 
@@ -124,18 +124,26 @@ export function AppShell({
               type="button"
               onClick={() => go('kokpit')}
               className="flex items-center gap-2.5 cursor-pointer"
-              aria-label="VeloLab — przejdź do Kokpitu"
+              aria-label="White Socks Club — przejdź do Kokpitu"
             >
-              <img
-                src={`${import.meta.env.BASE_URL}favicon.svg`}
-                alt=""
-                aria-hidden="true"
-                width={32}
-                height={32}
-                className="w-8 h-8 shrink-0"
-              />
-              {!collapsed && (
-                <span className="font-display text-xl font-bold tracking-tight">VeloLab</span>
+              {collapsed ? (
+                <img
+                  src={`${import.meta.env.BASE_URL}favicon.svg`}
+                  alt=""
+                  aria-hidden="true"
+                  width={32}
+                  height={32}
+                  className="w-8 h-8 shrink-0"
+                />
+              ) : (
+                <img
+                  src={`${import.meta.env.BASE_URL}logo.svg`}
+                  alt=""
+                  aria-hidden="true"
+                  width={181}
+                  height={40}
+                  className="h-10 w-auto shrink-0 -ml-1"
+                />
               )}
             </button>
             <button
@@ -244,7 +252,13 @@ export function AppShell({
             className="absolute left-0 top-0 bottom-0 w-[312px] max-w-[85vw] bg-surface p-4 flex flex-col gap-4 shadow-2xl overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <span className="font-display text-xl font-bold">VeloLab</span>
+              <img
+                src={`${import.meta.env.BASE_URL}logo.svg`}
+                alt="White Socks Club"
+                width={181}
+                height={40}
+                className="h-10 w-auto -ml-1"
+              />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}

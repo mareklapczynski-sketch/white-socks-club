@@ -64,7 +64,7 @@ export const getCachedStravaActivities = (athleteId?: string) =>
   read<StravaActivity[]>('stravaActivities', athleteId) || [];
 export const getStravaLastSync = (athleteId?: string) => read<string>('stravaLastSync', athleteId);
 
-/** Adres powrotu po logowaniu – bieżąca strona aplikacji (np. …github.io/VeloLab/). */
+/** Adres powrotu po logowaniu – bieżąca strona aplikacji (np. https://<domena>/ albo …github.io/VeloLab/). */
 export function stravaRedirectUri() {
   return `${window.location.origin}${window.location.pathname}`;
 }

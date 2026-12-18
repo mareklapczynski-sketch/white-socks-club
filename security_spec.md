@@ -1,4 +1,4 @@
-# Security Specification — VeloLab Firestore Rules
+# Security Specification — White Socks Club Firestore Rules
 
 ## 1. Data Invariants
 1. **User Isolation & PII Protection**: `/users/{userId}` and all nested subcollections (`workouts`, `plans`, `calendarEvents`, `trexLogs`) are strictly private to `request.auth.uid == userId` with `request.auth.token.email_verified == true`.

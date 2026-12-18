@@ -74,7 +74,7 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
     if (csvActivities.length > 0) {
       return [...csvActivities].sort((a, b) => b.start_date_local.localeCompare(a.start_date_local));
     }
-    // Fallback to completed VeloLab trainer sessions when no external Intervals feed loaded yet
+    // Fallback to completed White Socks Club trainer sessions when no external Intervals feed loaded yet
     return calendarEvents
       .filter((e) => e.status === 'completed' && e.type === 'cycling')
       .map((e) => ({
@@ -272,7 +272,7 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
         <div className="p-4 rounded-xl border border-brand-line bg-brand-soft flex flex-wrap items-center justify-between gap-3">
           <p className="m-0 text-sm">
             Intervals.icu podaje FTP <strong>{remoteFtp} W</strong>
-            {remoteWeight ? ` i wagę ${remoteWeight} kg` : ''} — w VeloLab masz {profile.ftpWatts} W.
+            {remoteWeight ? ` i wagę ${remoteWeight} kg` : ''} — w White Socks Club masz {profile.ftpWatts} W.
           </p>
           <button
             type="button"

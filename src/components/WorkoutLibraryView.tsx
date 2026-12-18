@@ -230,7 +230,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
               <span className={`inline-flex items-center h-6 px-2.5 rounded-full text-xs font-semibold ${CATEGORY_CHIP[w.category]}`}>
                 {WORKOUT_CATEGORY_LABELS[w.category]}
               </span>
-              <span className="text-xs text-ink-faint">{w.isCustom ? 'Własny trening' : 'Baza VeloLab'}</span>
+              <span className="text-xs text-ink-faint">{w.isCustom ? 'Własny trening' : 'Baza WSC'}</span>
               {isEditing && (
                 <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-brand-soft text-brand-strong text-xs font-semibold">
                   {isNewMode ? 'Nowy — niezapisany' : 'Edycja'}

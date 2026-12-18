@@ -1055,7 +1055,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                       <p className="text-xs text-ink-muted">Brak opisu kroków w Intervals.icu.</p>
                     )}
                     <p className="text-[11px] text-ink-muted">
-                      Zmiany treningu rób w Intervals.icu – przy kolejnej synchronizacji nadpiszą wersję w VeloLab.
+                      Zmiany treningu rób w Intervals.icu – przy kolejnej synchronizacji nadpiszą wersję w White Socks Club.
                     </p>
                   </div>
                 );

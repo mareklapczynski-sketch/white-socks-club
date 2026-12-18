@@ -1,5 +1,5 @@
 /**
- * Lokalny magazyn danych VeloLab (localStorage przeglądarki).
+ * Lokalny magazyn danych White Socks Club (localStorage przeglądarki).
  * Zastępuje Firestore – aplikacja działa bez logowania i bez serwera.
  * API (nazwy i parametry funkcji) pozostało takie samo jak w wersji z Firestore.
  */

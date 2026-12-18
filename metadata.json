@@ -1,5 +1,5 @@
 {
-  "name": "VeloLab — Trening Kolarski i Taśmy TREX",
+  "name": "White Socks Club — trening kolarski i taśmy TREX",
   "description": "Zaawansowana platforma treningowa do kolarstwa szosowego na trenażerze z generatorem planów, analizą danych Intervals.icu, synchronizacją Kalendarza Google oraz modułem 3D taśm oporowych TREX.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

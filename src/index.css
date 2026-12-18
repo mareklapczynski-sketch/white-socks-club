@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Tokeny projektu VeloLab Redesign (canvas „VeloLab Redesign — ekrany”).
+ * Tokeny projektu White Socks Club (redesign; canvas „VeloLab Redesign — ekrany”).
  * Kolory semantyczne mają dwa motywy: jasny (domyślny) i ciemny ([data-theme="dark"],
  * używany w trybie TREX w trakcie ćwiczeń). Utility: bg-canvas, bg-surface, text-ink,
  * text-ink-muted, border-line, bg-brand, text-brand-strong, bg-zone-1 … bg-zone-7 itd.
