@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, HeartPulse, UserCheck } from 'lucide-react';
+import { AppShell } from './components/shell/AppShell';
 import { CalendarPlannerView } from './components/CalendarPlannerView';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { AppTabId, DashboardOverview } from './components/DashboardOverview';
@@ -442,13 +443,6 @@ export default function App() {
     showToast('ok', 'Zaktualizowano wagę / tętno spoczynkowe / VO2max w profilu.');
   };
 
-  const navTabs: Array<{ id: AppTabId; label: string }> = [
-    { id: 'kokpit', label: 'Kokpit' },
-    { id: 'treningi', label: 'Treningi' },
-    { id: 'kalendarz', label: 'Kalendarz' },
-    { id: 'dane', label: 'Garmin i Dane' },
-    { id: 'trex', label: 'Taśmy TREX' },
-  ];
 
   const sortedHealth = [...healthLogs].sort((a, b) => b.date.localeCompare(a.date));
   const latestHealth = sortedHealth[0] || null;
@@ -457,77 +451,43 @@ export default function App() {
   const intervalsRestingHr = intervalsData?.athlete?.icu_resting_hr;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="w-full bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
-          <button
-            type="button"
-            onClick={() => navigateToTab('kokpit')}
-            className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <img
-              src={`${import.meta.env.BASE_URL}favicon.svg`}
-              alt=""
-              aria-hidden="true"
-              width={32}
-              height={32}
-              className="w-8 h-8 shrink-0"
-            />
-            <span>VeloLab</span>
-          </button>
-
-          <nav className="flex items-center gap-4 sm:gap-6 overflow-x-auto min-w-0">
-            {navTabs.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => navigateToTab(tab.id)}
-                  className={`py-5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive
-                      ? 'border-orange-600 text-slate-900'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => navigateToTab('ankieta')}
-              className={`px-4 py-2 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'ankieta'
-                  ? 'bg-slate-900 ring-2 ring-orange-500'
-                  : 'bg-orange-600 hover:bg-orange-700'
-              }`}
-            >
-              Nowy plan
-            </button>
-          </div>
-        </div>
-      </header>
-
+    <AppShell activeTab={activeTab} onNavigate={(tab) => navigateToTab(tab)} profile={activeProfile}>
       {toast && (
-        <div className="max-w-7xl mx-auto w-full px-6 pt-4">
+        <div
+          role={toast.kind === 'err' ? 'alert' : 'status'}
+          className="fixed z-40 left-4 right-4 bottom-[100px] lg:bottom-6 lg:left-auto lg:right-6 lg:max-w-md"
+        >
           <div
-            className={`px-4 py-2.5 rounded-lg border text-xs font-medium ${
+            className={`flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm shadow-xl ${
               toast.kind === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-rose-50 border-rose-200 text-rose-900'
+                ? 'bg-slate-900 text-slate-50'
+                : 'bg-white border border-rose-200 text-slate-900'
             }`}
           >
-            {toast.text}
+            <span
+              aria-hidden="true"
+              className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-white text-xs font-bold ${
+                toast.kind === 'ok' ? 'bg-green-600' : 'bg-red-600'
+              }`}
+            >
+              {toast.kind === 'ok' ? '✓' : '!'}
+            </span>
+            <span className="flex-1">{toast.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Zamknij komunikat"
+              className={`shrink-0 w-8 h-8 rounded-lg cursor-pointer ${
+                toast.kind === 'ok' ? 'text-slate-300 hover:text-white' : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              ×
+            </button>
           </div>
         </div>
       )}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
         {loadingWorkspace && !profile ? (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((i) => (
@@ -738,25 +698,6 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-          <button
-            type="button"
-            onClick={() => navigateToTab('profil')}
-            className="inline-flex items-center gap-2 text-slate-600 hover:text-orange-600 font-medium cursor-pointer"
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            <span>
-              {activeProfile.displayName || 'Kolarz'} · {activeProfile.heightCm || 178} cm ·{' '}
-              {activeProfile.weightKg} kg · {activeProfile.ftpWatts} W (
-              {(activeProfile.ftpWatts / Math.max(35, activeProfile.weightKg)).toFixed(2)} W/kg) —
-              Edytuj profil
-            </span>
-          </button>
-
-        </div>
-      </footer>
-
       <ConfirmationModal
         open={Boolean(pendingConfirm)}
         title={pendingConfirm?.title || ''}
@@ -779,6 +720,6 @@ export default function App() {
           }
         }}
       />
-    </div>
+    </AppShell>
   );
 }

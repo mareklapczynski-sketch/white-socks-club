@@ -1,5 +1,84 @@
 @import "tailwindcss";
 
+/*
+ * Tokeny projektu VeloLab Redesign (canvas „VeloLab Redesign — ekrany”).
+ * Kolory semantyczne mają dwa motywy: jasny (domyślny) i ciemny ([data-theme="dark"],
+ * używany w trybie TREX w trakcie ćwiczeń). Utility: bg-canvas, bg-surface, text-ink,
+ * text-ink-muted, border-line, bg-brand, text-brand-strong, bg-zone-1 … bg-zone-7 itd.
+ */
+:root {
+  --vl-canvas: #f6f7f9;
+  --vl-surface: #ffffff;
+  --vl-surface-subtle: #f8fafc;
+  --vl-line: #e2e8f0;
+  --vl-line-strong: #cbd5e1;
+  --vl-ink: #0f172a;
+  --vl-ink-secondary: #334155;
+  --vl-ink-muted: #475569;
+  --vl-ink-faint: #64748b;
+  --vl-brand: #ea580c;
+  --vl-brand-hover: #c2410c;
+  --vl-brand-strong: #c2410c;
+  --vl-brand-soft: #fff7ed;
+  --vl-brand-line: #fdba74;
+  --vl-on-brand: #ffffff;
+}
+
+[data-theme='dark'] {
+  --vl-canvas: #0b0f17;
+  --vl-surface: #141a24;
+  --vl-surface-subtle: #1c2430;
+  --vl-line: #1f2937;
+  --vl-line-strong: #334155;
+  --vl-ink: #f1f5f9;
+  --vl-ink-secondary: #e2e8f0;
+  --vl-ink-muted: #94a3b8;
+  --vl-ink-faint: #94a3b8;
+  --vl-brand: #ff6a1a;
+  --vl-brand-hover: #ff8a4c;
+  --vl-brand-strong: #ff8a4c;
+  --vl-brand-soft: #2a1608;
+  --vl-brand-line: #9a3412;
+  --vl-on-brand: #0b0f17;
+}
+
+@theme inline {
+  --color-canvas: var(--vl-canvas);
+  --color-surface: var(--vl-surface);
+  --color-surface-subtle: var(--vl-surface-subtle);
+  --color-line: var(--vl-line);
+  --color-line-strong: var(--vl-line-strong);
+  --color-ink: var(--vl-ink);
+  --color-ink-secondary: var(--vl-ink-secondary);
+  --color-ink-muted: var(--vl-ink-muted);
+  --color-ink-faint: var(--vl-ink-faint);
+  --color-brand: var(--vl-brand);
+  --color-brand-hover: var(--vl-brand-hover);
+  --color-brand-strong: var(--vl-brand-strong);
+  --color-brand-soft: var(--vl-brand-soft);
+  --color-brand-line: var(--vl-brand-line);
+  --color-on-brand: var(--vl-on-brand);
+}
+
+@theme {
+  /* Strefy mocy Z1–Z7 (te same co w Figmie i na canvasie) */
+  --color-zone-1: #94a3b8;
+  --color-zone-2: #3b82f6;
+  --color-zone-3: #22c55e;
+  --color-zone-4: #f59e0b;
+  --color-zone-5: #f97316;
+  --color-zone-6: #ef4444;
+  --color-zone-7: #a855f7;
+  /* Źródła danych */
+  --color-source-intervals: #2563eb;
+  --color-source-strava: #fc4c02;
+  --color-source-garmin: #007cc3;
+  /* Wykres formy */
+  --color-chart-ctl: #2563eb;
+  --color-chart-atl: #db2777;
+  --color-chart-tsb: #d97706;
+}
+
 @layer base {
   :root {
     --font-display: 'Outfit', sans-serif;
@@ -9,8 +88,8 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--vl-canvas);
+    color: var(--vl-ink);
   }
 
   h1, h2, h3, .font-display {
