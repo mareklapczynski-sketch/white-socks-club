@@ -503,9 +503,17 @@ export default function App() {
             activePlan={plans[0] || null}
             calendarEvents={calendarEvents}
             workouts={workouts}
-            trexLogs={trexLogs}
             latestHealth={latestHealth}
-            googleConnected={false}
+            intervalsWellness={intervalsData?.wellness || []}
+            intervalsConfigured={Boolean(intervalsData?.configured)}
+            lastIntervalsSync={lastIntervalsSync}
+            pullingIntervals={pullingIntervals}
+            onSyncIntervals={() => {
+              void (async () => {
+                await handleSyncFromIntervals(false);
+                await loadIntervals();
+              })();
+            }}
             onNavigate={navigateToTab}
             onCompleteEvent={async (eventId) => {
               await updateCalendarEventStatus(user.uid, eventId, 'completed');
