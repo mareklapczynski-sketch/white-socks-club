@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, HeartPulse } from 'lucide-react';
 import { AppShell } from './components/shell/AppShell';
 import type { AthleteSummary } from './components/shell/AthleteSwitcher';
@@ -8,6 +8,30 @@ import { ConfirmationModal } from './components/ConfirmationModal';
 import { AppTabId, DashboardOverview } from './components/DashboardOverview';
 import { GarminHealthView } from './components/GarminHealthView';
 import { IntervalsAnalyticsView } from './components/IntervalsAnalyticsView';
+import { IntegrationsView } from './components/IntegrationsView';
+import {
+  completeStravaLoginFromUrl,
+  disconnectStrava,
+  getCachedStravaActivities,
+  getStravaApp,
+  getStravaLastSync,
+  getStravaTokens,
+  saveStravaApp,
+  startStravaLogin,
+  syncStravaActivities,
+} from './services/stravaService';
+import {
+  RideSource,
+  fromIntervals,
+  fromStrava,
+  getMarkDuplicates,
+  getSourceOverrides,
+  getSourcePriority,
+  mergeRides,
+  saveMarkDuplicates,
+  saveSourceOverrides,
+  saveSourcePriority,
+} from './services/sources';
 import { PlanSurveyView } from './components/PlanSurveyView';
 import { ProfileView } from './components/ProfileView';
 import { TrexModuleView } from './components/TrexModuleView';
@@ -49,6 +73,7 @@ import {
 } from './services/athletes';
 import {
   fetchIntervalsCalendar,
+  clearIntervalsCredentials,
   getIntervalsCredentials,
   mapIntervalsWorkouts,
   fetchIntervalsDashboard,
@@ -113,6 +138,21 @@ export default function App() {
   const [intervalsData, setIntervalsData] = useState<IntervalsDashboardResponse | null>(null);
   const [loadingIntervals, setLoadingIntervals] = useState(false);
   const [syncingIntervals, setSyncingIntervals] = useState(false);
+
+  const readStrava = () => ({
+    app: getStravaApp(),
+    tokens: getStravaTokens(),
+    lastSync: getStravaLastSync(),
+    activities: getCachedStravaActivities(),
+  });
+  const [strava, setStrava] = useState(readStrava);
+  const [syncingStrava, setSyncingStrava] = useState(false);
+  const readSources = () => ({
+    priority: getSourcePriority(),
+    overrides: getSourceOverrides(),
+    markDuplicates: getMarkDuplicates(),
+  });
+  const [sourcesCfg, setSourcesCfg] = useState(readSources);
 
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null);
@@ -430,8 +470,48 @@ export default function App() {
     []
   );
 
+  const handleStravaSync = useCallback(
+    async (silent: boolean) => {
+      if (!getStravaTokens()) return;
+      setSyncingStrava(true);
+      try {
+        const res = await syncStravaActivities();
+        setStrava(readStrava());
+        if (!silent) {
+          if (res.ok) showToast('ok', `Pobrano ze Stravy ${res.count} aktywności z ostatnich 60 dni.`);
+          else showToast('err', res.error);
+        } else if (!res.ok) {
+          showToast('err', `Strava: ${res.error}`);
+        }
+      } finally {
+        setSyncingStrava(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showToast]
+  );
+
   useEffect(() => {
     void (async () => {
+      // powrót z logowania do Stravy (…?code=…&state=…)
+      const stravaReturn = await completeStravaLoginFromUrl();
+      if (stravaReturn.handled) {
+        if (listAthleteEntries().some((a) => a.id === stravaReturn.athleteId)) {
+          setActiveAthleteId(stravaReturn.athleteId);
+          setAthleteId(stravaReturn.athleteId);
+          setLastIntervalsSync(window.localStorage.getItem(scopedKey('intervalsLastSync', stravaReturn.athleteId)));
+        }
+        setStrava(readStrava());
+        setSourcesCfg(readSources());
+        setActiveTab('integracje');
+        if (stravaReturn.error) showToast('err', stravaReturn.error);
+        else {
+          showToast('ok', 'Połączono ze Stravą. Pobieram jazdy…');
+          void handleStravaSync(false);
+        }
+      } else {
+        void handleStravaSync(true);
+      }
       await loadWorkspaceData({ uid: getActiveAthleteId() });
       void refreshAthletes();
       void loadIntervals();
@@ -495,6 +575,8 @@ export default function App() {
     setTrexLogs([]);
     setHealthLogs([]);
     setIntervalsData(null);
+    setStrava(readStrava());
+    setSourcesCfg(readSources());
     try {
       setLastIntervalsSync(window.localStorage.getItem(scopedKey('intervalsLastSync', id)));
     } catch {
@@ -507,6 +589,7 @@ export default function App() {
     showToast('ok', `Przełączono na zawodnika: ${p?.displayName || name || 'Zawodnik'}.`);
     void loadIntervals();
     void handleSyncFromIntervals(true);
+    void handleStravaSync(true);
   };
 
   const handleAddAthlete = async (input: NewAthleteInput) => {
@@ -545,6 +628,24 @@ export default function App() {
         showToast('ok', `Usunięto zawodnika ${a.name}.`);
       },
     });
+  };
+
+  const rides = useMemo(
+    () =>
+      mergeRides(
+        [...fromIntervals(intervalsData?.activities || []), ...fromStrava(strava.activities)],
+        sourcesCfg.priority,
+        sourcesCfg.overrides
+      ),
+    [intervalsData, strava.activities, sourcesCfg]
+  );
+
+  const updateSources = (patch: Partial<ReturnType<typeof readSources>>) => {
+    const next = { ...sourcesCfg, ...patch };
+    if (patch.priority) saveSourcePriority(patch.priority);
+    if (patch.overrides) saveSourceOverrides(patch.overrides);
+    if (patch.markDuplicates !== undefined) saveMarkDuplicates(patch.markDuplicates);
+    setSourcesCfg(next);
   };
 
   const sortedHealth = [...healthLogs].sort((a, b) => b.date.localeCompare(a.date));
@@ -730,7 +831,15 @@ export default function App() {
             pullingIntervals={pullingIntervals}
             lastIntervalsSync={lastIntervalsSync}
             ftpWatts={activeProfile.ftpWatts}
-            intervalsActivities={intervalsData?.activities || []}
+            rides={rides}
+            markDuplicates={sourcesCfg.markDuplicates}
+            onChooseRideSource={(key: string, source: RideSource) => {
+              const best = rides.find((r) => r.key === key)?.all[0]?.source;
+              const overrides = { ...sourcesCfg.overrides };
+              if (source === best) delete overrides[key];
+              else overrides[key] = source;
+              updateSources({ overrides });
+            }}
             intervalsEvents={intervalsData?.events || []}
           />
         ) : activeTab === 'dane' ? (
@@ -799,6 +908,73 @@ export default function App() {
               />
             )}
           </div>
+        ) : activeTab === 'integracje' ? (
+          <IntegrationsView
+            key={athleteId}
+            athleteName={activeProfile.displayName || "Zawodnik"}
+            intervals={{
+              configured: Boolean(intervalsData?.configured),
+              athleteId: getIntervalsCredentials()?.athleteId,
+              lastSync: lastIntervalsSync,
+              activities: intervalsData?.activities?.length ?? 0,
+            }}
+            syncingIntervals={pullingIntervals || loadingIntervals}
+            onIntervalsSync={async () => {
+              await loadIntervals();
+              await handleSyncFromIntervals(false);
+            }}
+            onIntervalsConnect={() => navigateToTab('dane', 'intervals')}
+            onIntervalsDisconnect={() =>
+              setPendingConfirm({
+                title: 'Rozłączyć Intervals.icu?',
+                description:
+                  'Klucz API zostanie usunięty z tej przeglądarki. Treningi już pobrane do kalendarza zostaną. Żeby połączyć ponownie, wkleisz klucz jeszcze raz.',
+                confirmLabel: 'Rozłącz',
+                destructive: true,
+                run: async () => {
+                  clearIntervalsCredentials();
+                  await loadIntervals();
+                  showToast('ok', 'Rozłączono Intervals.icu.');
+                },
+              })
+            }
+            strava={{
+              app: strava.app,
+              tokens: strava.tokens,
+              lastSync: strava.lastSync,
+              activities: strava.activities.length,
+            }}
+            syncingStrava={syncingStrava}
+            onStravaConnect={(creds) => {
+              saveStravaApp(creds);
+              const res = startStravaLogin();
+              if (!res.ok) showToast('err', res.error || 'Nie udało się otworzyć logowania Stravy.');
+            }}
+            onStravaSync={() => handleStravaSync(false)}
+            onStravaDisconnect={() =>
+              setPendingConfirm({
+                title: 'Rozłączyć Stravę?',
+                description:
+                  'VeloLab cofnie swój dostęp w Stravie i usunie pobrane jazdy z tej przeglądarki. Dane aplikacji (Client ID) zostaną, więc połączysz się ponownie jednym kliknięciem.',
+                confirmLabel: 'Rozłącz',
+                destructive: true,
+                run: async () => {
+                  await disconnectStrava();
+                  setStrava(readStrava());
+                  showToast('ok', 'Rozłączono Stravę.');
+                },
+              })
+            }
+            healthDays={healthLogs.length}
+            onOpenGarmin={() => navigateToTab('dane', 'garmin')}
+            priority={sourcesCfg.priority}
+            onReorder={(priority) => updateSources({ priority })}
+            markDuplicates={sourcesCfg.markDuplicates}
+            onToggleMark={(markDuplicates) => updateSources({ markDuplicates })}
+            duplicates={rides.filter((r) => r.all.length > 1).length}
+            manualChoices={Object.keys(sourcesCfg.overrides).length}
+            onClearManual={() => updateSources({ overrides: {} })}
+          />
         ) : activeTab === 'profil' ? (
           <ProfileView
             profile={activeProfile}

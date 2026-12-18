@@ -12,6 +12,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { useDayDrag } from '../hooks/useDayDrag';
+import { MergedRide, RideSource, SOURCE_LABELS } from '../services/sources';
 import { ZoneProfile } from './charts/ZoneProfile';
 import { GoogleCalendarEventSummary } from '../services/googleCalendar';
 import { getPlanDay } from '../data/studio260Plan';
@@ -56,7 +57,10 @@ interface CalendarPlannerViewProps {
   onPullFromIntervals: () => Promise<void>;
   pullingIntervals: boolean;
   lastIntervalsSync: string | null;
-  intervalsActivities?: IntervalsActivity[];
+  /** Wykonane jazdy z Intervals.icu i Stravy, już scalone wg priorytetu źródeł. */
+  rides?: MergedRide[];
+  markDuplicates?: boolean;
+  onChooseRideSource?: (rideKey: string, source: RideSource) => void;
   intervalsEvents?: IntervalsEventItem[];
 }
 
@@ -106,7 +110,12 @@ function hm(min: number) {
   return `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
 }
 
-type ExternalItem = { key: string; label: string; meta: string; kind: 'done' | 'planned' };
+type ExternalItem = { key: string; label: string; meta: string; kind: 'done' | 'planned'; ride?: MergedRide };
+
+const SOURCE_DOT: Record<RideSource, string> = {
+  intervals: 'bg-source-intervals',
+  strava: 'bg-source-strava',
+};
 
 function eventTileClass(ev: CalendarWorkoutEvent, todayIso: string) {
   let cls = 'bg-orange-50 border-orange-200 text-ink';
@@ -131,7 +140,9 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
   onPullFromIntervals,
   pullingIntervals,
   lastIntervalsSync,
-  intervalsActivities = [],
+  rides = [],
+  markDuplicates = true,
+  onChooseRideSource,
   intervalsEvents = [],
 }) => {
   const todayIso = isoLocal(new Date());
@@ -187,12 +198,13 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     const attached = new Set(
       [...eventsByDate.values()].flat().map((ev) => ev.completedActivity?.id).filter(Boolean) as string[]
     );
-    for (const a of intervalsActivities) {
-      if (attached.has(String(a.id))) continue;
-      const date = a.start_date_local.slice(0, 10);
-      const load = a.icu_training_load ? ` · ${Math.round(a.icu_training_load)} TSS` : '';
-      const watts = a.icu_weighted_avg_watts ? ` · NP ${Math.round(a.icu_weighted_avg_watts)} W` : '';
-      push(date, { key: `act_${a.id}`, label: a.name, meta: `${formatDuration(a.moving_time)}${load}${watts}`, kind: 'done' });
+    for (const ride of rides) {
+      // jazda już sparowana z treningiem z kalendarza – pokazuje ją sam trening
+      if (ride.all.some((r) => r.source === 'intervals' && attached.has(r.id))) continue;
+      const r = ride.primary;
+      const load = r.load ? ` · ${r.load} TSS` : '';
+      const watts = r.np ? ` · NP ${r.np} W` : '';
+      push(ride.date, { key: `ride_${ride.key}`, label: r.name, meta: `${formatDuration(r.movingSec)}${load}${watts}`, kind: 'done', ride });
     }
     // Plan z Intervals.icu jest importowany do kalendarza (synchronizacja),
     // więc tu pokazujemy go tylko, jeśli jeszcze nie został pobrany.
@@ -209,7 +221,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
       });
     }
     return map;
-  }, [intervalsActivities, intervalsEvents, eventsByDate]);
+  }, [rides, intervalsEvents, eventsByDate]);
 
   // Podsumowanie widocznego okresu
   const periodEvents = useMemo(
@@ -358,21 +370,40 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     </button>
   );
 
-  const renderExternal = (item: ExternalItem, compact = false) => (
-    <div
-      key={item.key}
-      title={`${item.kind === 'done' ? 'Wykonane (Intervals.icu)' : 'Plan w Intervals.icu'}: ${item.label} ${item.meta}`}
-      className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
-        item.kind === 'done' ? 'bg-green-600 border-green-700 text-white' : 'bg-violet-50 border-violet-200 text-violet-900'
-      }`}
-    >
-      <span className={compact ? 'block truncate' : 'line-clamp-2 break-words'}>
-        {item.kind === 'done' ? '✓ ' : ''}
-        {item.label}
-      </span>
-      {!compact && <span className="block font-mono-tabular text-[11px] font-medium opacity-85 truncate">{item.meta}</span>}
-    </div>
-  );
+  const renderExternal = (item: ExternalItem, compact = false) => {
+    const src = item.ride?.primary.source;
+    const multi = markDuplicates && (item.ride?.all.length ?? 0) > 1;
+    return (
+      <div
+        key={item.key}
+        title={`${item.kind === 'done' ? `Wykonane (${src ? SOURCE_LABELS[src] : 'Intervals.icu'})` : 'Plan w Intervals.icu'}: ${item.label} ${item.meta}${
+          multi ? ` · wykryto w ${item.ride!.all.length} źródłach` : ''
+        }`}
+        className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
+          item.kind === 'done' ? 'bg-green-50 border-green-300 text-green-900' : 'bg-violet-50 border-violet-200 text-violet-900'
+        }`}
+      >
+        <span className={compact ? 'block truncate' : 'line-clamp-2 break-words'}>
+          {item.kind === 'done' ? '✓ ' : ''}
+          {item.label}
+        </span>
+        {!compact && <span className="block font-mono-tabular text-[11px] font-medium opacity-85 truncate">{item.meta}</span>}
+        {!compact && src && (
+          <span className="mt-1 flex flex-wrap items-center gap-1">
+            <span className="inline-flex items-center gap-1 rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-bold text-ink-secondary">
+              <span className={`w-1.5 h-1.5 rounded-full ${SOURCE_DOT[src]}`} aria-hidden="true" />
+              {SOURCE_LABELS[src]}
+            </span>
+            {multi && (
+              <span className="inline-flex rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
+                {item.ride!.all.length} źródła
+              </span>
+            )}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const dayNumBadge = (iso: string) => {
     const d = parseIso(iso);
@@ -497,9 +528,34 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
       {dayExternal.map((item) => (
         <div key={item.key} className="flex flex-col gap-1">
           {renderExternal(item)}
-          <span className="text-[11px] text-ink-muted">
-            {item.kind === 'done' ? 'Jazda wykonana — z Intervals.icu' : 'Plan w Intervals.icu — pobierz przez Synchronizuj'}
-          </span>
+          {item.kind === 'planned' && (
+            <span className="text-[11px] text-ink-muted">Plan w Intervals.icu — pobierz przez Synchronizuj</span>
+          )}
+          {item.ride && item.ride.all.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+              <span>Ta sama jazda jest w {item.ride.all.length} źródłach. Pokaż z:</span>
+              <span role="radiogroup" aria-label="Źródło tej jazdy" className="inline-flex p-0.5 rounded-lg bg-line">
+                {item.ride.all.map((r) => {
+                  const on = r.source === item.ride!.primary.source;
+                  return (
+                    <button
+                      key={r.source}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => !on && onChooseRideSource?.(item.ride!.key, r.source)}
+                      className={`h-7 px-2 rounded-md text-[11px] font-semibold cursor-pointer ${
+                        on ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {SOURCE_LABELS[r.source]}
+                    </button>
+                  );
+                })}
+              </span>
+              {item.ride.manual && <span className="text-ink-faint">· wybrane ręcznie</span>}
+            </div>
+          )}
         </div>
       ))}
 
@@ -796,7 +852,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-orange-100 border border-orange-200" />Rower (plan)</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-100 border border-sky-200" />TREX</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-green-100 border border-green-200" />Wykonany</span>
-            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-green-600" />Jazda z Intervals.icu</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-green-50 border border-green-300" />Wykonana jazda (Intervals.icu, Strava)</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-violet-100 border border-violet-200" />Plan z Intervals.icu</span>
             <span className="text-ink-faint">Przeciągnij trening, aby zmienić dzień</span>
           </div>

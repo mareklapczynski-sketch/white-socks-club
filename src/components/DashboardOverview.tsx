@@ -19,6 +19,7 @@ export type AppTabId =
   | 'kalendarz'
   | 'dane'
   | 'trex'
+  | 'integracje'
   | 'profil';
 
 interface DashboardOverviewProps {

@@ -13,6 +13,7 @@ import {
   UserRound,
   Users,
   X,
+  Plug,
 } from 'lucide-react';
 import { AthleteSummary, AthleteSwitcher, avatarTone, initials } from './AthleteSwitcher';
 import type { AppTabId } from '../DashboardOverview';
@@ -36,6 +37,7 @@ const MAIN_NAV: NavItem[] = [
 
 const FOOTER_NAV: NavItem[] = [
   { id: 'zawodnicy', label: 'Zawodnicy', icon: Users },
+  { id: 'integracje', label: 'Integracje', icon: Plug },
   { id: 'profil', label: 'Profil zawodnika', icon: UserRound },
 ];
 
