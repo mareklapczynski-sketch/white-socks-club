@@ -1,0 +1,113 @@
+# White Socks Club — konta użytkowników na Firebase
+
+Plan wdrożenia kont (każdy użytkownik widzi i zapisuje tylko swoje dane). Bez projektu interfejsu — ekrany zaprojektujemy osobno.
+
+Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
+
+---
+
+## A. Założenie i konfiguracja Firebase (po stronie Marka)
+
+> W repo jest konfiguracja starego projektu założonego automatycznie przez Google AI Studio (`gen-lang-client-…`). Zakładamy **nowy, własny projekt**.
+
+### A1. Projekt
+- [ ] Wejść na **console.firebase.google.com** i zalogować się kontem Google, które ma być właścicielem.
+- [ ] **Utwórz projekt** → nazwa `white-socks-club`.
+- [ ] **Google Analytics: wyłączyć** (niepotrzebny, mniej obowiązków z RODO).
+- [ ] **Utwórz projekt**. Plan zostaje **Spark (bezpłatny)**, bez podpinania karty.
+
+### A2. Logowanie (Authentication)
+- [ ] **Build → Authentication → Get started**.
+- [ ] **Sign-in method** → włączyć **Email/Password** (samo hasło, bez „Email link”).
+- [ ] **Sign-in method** → włączyć **Google** (e-mail wsparcia: swój).
+- [ ] **Settings → Authorized domains** → dodać `whitesocksclub.pl` (`localhost` zostaje — do testów).
+- [ ] **Templates** → język **polski**, nazwa nadawcy `White Socks Club` (maile weryfikacji i resetu hasła).
+
+### A3. Baza danych (Firestore)
+- [ ] **Build → Firestore Database → Create database**.
+- [ ] Edycja: **Standard**.
+- [ ] Lokalizacja: **europe-west3 (Frankfurt)** — dane w UE (RODO). **Nie da się tego później zmienić.**
+- [ ] Tryb: **Production mode** (wszystko zablokowane; reguły wgramy w A5).
+
+### A4. Rejestracja aplikacji webowej
+- [ ] **Project settings (koło zębate) → Your apps → ikona `</>`** (Web).
+- [ ] Nazwa: `WSC web`. **Nie** zaznaczać Firebase Hosting (strona zostaje na GitHub Pages).
+- [ ] Skopiować blok `firebaseConfig` i przekazać do wdrożenia (to publiczna konfiguracja — dostęp do danych chronią reguły, nie ten klucz).
+
+### A5. Wgrywanie reguł (gdy będą gotowe)
+- [ ] Wariant prosty: wkleić reguły w **Firestore → Rules** → **Publish**.
+- [ ] *albo* wariant wygodniejszy: w terminalu `npx firebase-tools login` (logowanie w przeglądarce) — wtedy reguły wgrywa i testuje Claude.
+
+### A6. Czego NIE włączamy
+- [ ] **Storage** — wymaga planu płatnego; niepotrzebny (pliki Garmin/CSV przetwarzamy w przeglądarce, do bazy trafiają gotowe dane).
+- [ ] **Cloud Functions** — wymagają planu płatnego; część serwerową dla Stravy stawiamy na Cloudflare.
+
+**Limity planu Spark:** 50 tys. odczytów i 20 tys. zapisów dziennie, 1 GB danych, do 50 tys. aktywnych użytkowników miesięcznie.
+
+---
+
+## B. Plan wdrożenia (po stronie Claude)
+
+### Etap 1 — Połączenie z Firebase
+- [ ] SDK Firebase z konfiguracją z A4 w zmiennych środowiskowych builda.
+- [ ] Logowanie pamiętane w przeglądarce (bez logowania przy każdym wejściu).
+- [ ] Pamięć podręczna offline Firestore — aplikacja działa bez sieci (np. w trakcie TREX) i synchronizuje się po powrocie zasięgu.
+
+### Etap 2 — Model danych (`users/{uid}`)
+- [ ] Profil: FTP, waga, strefy, preferencje.
+- [ ] Kolekcje: plany, wydarzenia kalendarza, dziennik TREX, dane zdrowotne.
+- [ ] Własne treningi (wbudowana baza treningów zostaje w kodzie — wspólna).
+- [ ] Ustawienia: priorytet źródeł, ręczne wybory źródła jazd, planer siłowy.
+- [ ] Integracje: klucz Intervals.icu i tokeny Stravy — dostępne tylko dla właściciela.
+
+### Etap 3 — Reguły bezpieczeństwa
+- [ ] Zasada nadrzędna: odczyt i zapis tylko `users/{swoje uid}/…`, wymagany potwierdzony e-mail.
+- [ ] Walidacja pól: zakresy FTP/wagi, format dat, limity długości list, blokada obcych pól i zmiany właściciela.
+- [ ] Testy w emulatorze: 12 prób ataku z `security_spec.md` (odczyt cudzych danych, podszycie się, sfałszowane daty…) — każda odrzucona.
+
+### Etap 4 — Podmiana magazynu danych
+- [ ] Wnętrze funkcji w `src/services/firestoreStore.ts` (pobierz profil, zapisz plan, zmień trening…) przepięte z pamięci przeglądarki na Firestore; ekrany bez zmian.
+
+### Etap 5 — Konta: funkcje (wygląd ekranów osobno)
+- [ ] Rejestracja: e-mail + hasło lub Google; zgoda na przetwarzanie danych o zdrowiu.
+- [ ] Logowanie, wylogowanie, reset hasła, weryfikacja e-maila.
+- [ ] Ustawienia konta: zmiana hasła, eksport wszystkich danych, usunięcie konta razem z danymi.
+
+### Etap 6 — Przeniesienie obecnych danych
+- [ ] Przy pierwszym logowaniu: wykrycie danych lokalnych lub wskazanie pliku kopii.
+- [ ] Podsumowanie (liczba treningów, planów…) i przeniesienie na konto po potwierdzeniu.
+- [ ] Nic nie jest kasowane automatycznie — dane lokalne zostają.
+
+### Etap 7 — Strava przez serwer (Cloudflare Worker)
+- [ ] Jedna aplikacja Strava dla White Socks Club; użytkownik klika tylko „Połącz ze Stravą”.
+- [ ] Worker trzyma sekret Stravy, wymienia i odświeża tokeny; wpuszcza tylko zalogowanych (weryfikacja tokenu Firebase).
+- [ ] **Wniosek do Stravy o zwiększenie limitu sportowców** (nowa aplikacja API pozwala połączyć tylko 1 osobę; rozpatrzenie: dni–tygodnie). Do tego czasu znajomi korzystają z obecnego trybu z własną aplikacją API.
+
+### Etap 8 — Intervals.icu
+- [ ] Połączenie bez zmian (bezpośrednio z przeglądarki); miejsce przechowywania klucza API według decyzji C3.
+
+### Etap 9 — RODO i porządki
+- [ ] Krótka polityka prywatności: co zbieramy, po co, gdzie (UE), jak usunąć.
+- [ ] Usunięcie konta kasuje wszystkie dane użytkownika z bazy.
+- [ ] Opcjonalnie później: App Check (ochrona przed botami i nadużyciem bazy spoza aplikacji).
+
+### Etap 10 — Testy i wdrożenie
+- [ ] Testy reguł w emulatorze.
+- [ ] Test całej ścieżki: rejestracja → import → praca na dwóch urządzeniach → usunięcie konta.
+- [ ] Wdrożenie na whitesocksclub.pl.
+
+---
+
+## C. Decyzje przed startem
+
+- [ ] **C1. Wielu zawodników** — jak ma wyglądać relacja trener–zawodnik?
+  - a) każdy ma własne konto i widzi tylko swoje dane (najprościej),
+  - b) jak a) + zawodnik może **udostępnić** dane trenerowi, który układa mu plan,
+  - c) zostają też „zawodnicy bez konta” prowadzeni w koncie trenera (jak dziś).
+- [ ] **C2. Metody logowania:** e-mail + hasło i Google, czy tylko jedna?
+- [ ] **C3. Klucz API Intervals.icu:** zapisany na koncie (działa na każdym urządzeniu) czy tylko w przeglądarce (bezpieczniej, trzeba wpisać na każdym urządzeniu)?
+- [ ] **C4. Strava przez Cloudflare Worker:** zgoda na ten wariant (jedna aplikacja Strava dla WSC + wniosek o limit sportowców).
+
+---
+
+**Start prac:** po wykonaniu A1–A4 i odpowiedziach na C1–C4 → etapy 1–3 (połączenie, model danych, reguły z testami).
