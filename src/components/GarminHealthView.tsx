@@ -465,22 +465,23 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
               Za mało zapisanych dni, żeby pokazać trend. Pobierz dane z Intervals.icu albo wczytaj plik z Garmina.
             </p>
           ) : (
+            <div className="flex flex-col gap-1">
             <svg
               role="img"
               aria-label={`Trend od ${fmtDate(chartSeries.firstDate)} do ${fmtDate(chartSeries.lastDate)}`}
               viewBox={`0 0 ${chartSeries.w} ${chartSeries.h}`}
-              className="w-full h-48 overflow-visible"
+              className="w-full h-40 sm:h-48 overflow-visible"
+              preserveAspectRatio="none"
             >
-              <path d={chartSeries.sleepPath} fill="none" stroke="#4f46e5" strokeWidth="2.5" />
-              <path d={chartSeries.hrvPath} fill="none" stroke="#16a34a" strokeWidth="2.2" />
-              <path d={chartSeries.rhrPath} fill="none" stroke="#ef4444" strokeWidth="2" />
-              <text x={24} y={chartSeries.h - 4} fontSize="11" fill="var(--vl-ink-faint)" fontFamily="JetBrains Mono">
-                {fmtDate(chartSeries.firstDate)}
-              </text>
-              <text x={chartSeries.w - 24} y={chartSeries.h - 4} fontSize="11" fill="var(--vl-ink-faint)" fontFamily="JetBrains Mono" textAnchor="end">
-                {fmtDate(chartSeries.lastDate)}
-              </text>
+              <path d={chartSeries.sleepPath} fill="none" stroke="#4f46e5" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+              <path d={chartSeries.hrvPath} fill="none" stroke="#16a34a" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+              <path d={chartSeries.rhrPath} fill="none" stroke="#ef4444" strokeWidth="2" vectorEffect="non-scaling-stroke" />
             </svg>
+              <div className="flex justify-between font-mono-tabular text-[11px] text-ink-faint" aria-hidden="true">
+                <span>{fmtDate(chartSeries.firstDate)}</span>
+                <span>{fmtDate(chartSeries.lastDate)}</span>
+              </div>
+            </div>
           )}
         </section>
       </div>

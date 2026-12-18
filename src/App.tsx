@@ -154,16 +154,26 @@ export default function App() {
   });
   const [sourcesCfg, setSourcesCfg] = useState(readSources);
 
-  const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [toast, setToast] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+    action?: { label: string; run: () => void | Promise<void> };
+  } | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
-  const showToast = useCallback((kind: 'ok' | 'err', text: string) => {
-    setToast({ kind, text });
-    setTimeout(() => {
-      setToast((prev) => (prev?.text === text ? null : prev));
-    }, 5000);
-  }, []);
+  const showToast = useCallback(
+    (kind: 'ok' | 'err', text: string, action?: { label: string; run: () => void | Promise<void> }) => {
+      setToast({ kind, text, action });
+      setTimeout(
+        () => {
+          setToast((prev) => (prev?.text === text ? null : prev));
+        },
+        action ? 8000 : 5000
+      );
+    },
+    []
+  );
 
   const navigateToTab = useCallback((tab: AppTabId, subTab?: 'garmin' | 'intervals') => {
     setActiveTab(tab);
@@ -684,6 +694,21 @@ export default function App() {
               {toast.kind === 'ok' ? '✓' : '!'}
             </span>
             <span className="flex-1">{toast.text}</span>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  const run = toast.action!.run;
+                  setToast(null);
+                  void run();
+                }}
+                className={`shrink-0 h-8 px-2.5 rounded-lg text-sm font-bold cursor-pointer ${
+                  toast.kind === 'ok' ? 'text-orange-300 hover:bg-white/10' : 'text-brand-strong hover:bg-brand-soft'
+                }`}
+              >
+                {toast.action.label}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setToast(null)}
@@ -700,13 +725,37 @@ export default function App() {
 
       <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
         {loadingWorkspace && !profile ? (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-28 bg-white border border-slate-200 rounded-xl animate-pulse"
-              />
-            ))}
+          <div role="status" aria-live="polite" className="flex flex-col gap-5 lg:gap-6">
+            <span className="sr-only">Wczytywanie danych zawodnika…</span>
+            <div className="flex flex-col gap-2" aria-hidden="true">
+              <div className="h-3 w-28 rounded bg-line animate-pulse" />
+              <div className="h-8 w-56 rounded-lg bg-line animate-pulse" />
+              <div className="h-3 w-80 max-w-full rounded bg-line animate-pulse" />
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5" aria-hidden="true">
+              <div className="card-vl lg:col-span-2 gap-4">
+                <div className="h-3 w-32 rounded bg-line animate-pulse" />
+                <div className="h-6 w-2/3 rounded bg-line animate-pulse" />
+                <div className="h-24 rounded-xl bg-surface-subtle animate-pulse" />
+                <div className="flex gap-2">
+                  <div className="h-10 w-36 rounded-[10px] bg-line animate-pulse" />
+                  <div className="h-10 w-28 rounded-[10px] bg-surface-subtle animate-pulse" />
+                </div>
+              </div>
+              <div className="card-vl gap-4">
+                <div className="h-3 w-24 rounded bg-line animate-pulse" />
+                <div className="h-28 w-28 mx-auto rounded-full bg-surface-subtle animate-pulse" />
+                <div className="h-3 w-full rounded bg-line animate-pulse" />
+              </div>
+            </div>
+            <div className="card-vl gap-3" aria-hidden="true">
+              <div className="h-3 w-40 rounded bg-line animate-pulse" />
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <div key={i} className="h-20 rounded-lg bg-surface-subtle animate-pulse" />
+                ))}
+              </div>
+            </div>
           </div>
         ) : activeTab === 'kokpit' ? (
           <DashboardOverview
@@ -803,13 +852,36 @@ export default function App() {
               );
             }}
             onUpdateEvent={async (eventId, fields) => {
-              await updateCalendarEventDetails(user.uid, eventId, fields);
-              setCalendarEvents((prev) =>
-                prev
-                  .map((e) => (e.id === eventId ? { ...e, ...fields } : e))
-                  .sort((a, b) => a.date.localeCompare(b.date))
-              );
-              showToast('ok', 'Zaktualizowano trening w kalendarzu.');
+              const before = calendarEvents.find((e) => e.id === eventId);
+              const uid = user.uid;
+              const apply = async (f: typeof fields) => {
+                await updateCalendarEventDetails(uid, eventId, f);
+                setCalendarEvents((prev) =>
+                  prev.map((e) => (e.id === eventId ? { ...e, ...f } : e)).sort((a, b) => a.date.localeCompare(b.date))
+                );
+              };
+              await apply(fields);
+              const moved =
+                before &&
+                fields.date !== before.date &&
+                fields.title === before.title &&
+                fields.durationMin === before.durationMin &&
+                fields.targetTss === before.targetTss &&
+                (fields.notes ?? '') === (before.notes ?? '');
+              if (moved) {
+                const d = new Date(`${fields.date}T12:00:00`);
+                const label = d.toLocaleDateString('pl-PL', { weekday: 'long', day: '2-digit', month: '2-digit' });
+                showToast('ok', `Przeniesiono „${before.title}” na ${label}.`, {
+                  label: 'Cofnij',
+                  run: async () => {
+                    if (getActiveAthleteId() !== uid) return;
+                    await apply({ ...fields, date: before.date });
+                    showToast('ok', 'Przywrócono poprzedni dzień.');
+                  },
+                });
+              } else {
+                showToast('ok', 'Zaktualizowano trening w kalendarzu.');
+              }
             }}
             onDeleteEvent={handleDeleteCalendarEvent}
             onCreateEvent={async (evInput) => {

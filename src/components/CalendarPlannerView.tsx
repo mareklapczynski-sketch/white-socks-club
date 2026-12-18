@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { useDayDrag } from '../hooks/useDayDrag';
 import { MergedRide, RideSource, SOURCE_LABELS } from '../services/sources';
@@ -169,6 +170,20 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     notes: '',
   });
 
+  // Esc zamyka otwarte okno (edycja, dodawanie, przenoszenie)
+  useEffect(() => {
+    if (!selectedEvent && !addingDate && !moveTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setSelectedEvent(null);
+      setEditDraft(null);
+      setAddingDate(null);
+      setMoveTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedEvent, addingDate, moveTarget]);
+
   const sel = parseIso(selectedDate);
   const year = sel.getFullYear();
   const month = sel.getMonth();
@@ -246,6 +261,28 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             ? `${a.getDate()}–${b.getDate()} ${MONTH_GEN[b.getMonth()]} ${b.getFullYear()}`
             : `${a.getDate()} ${MONTH_GEN[a.getMonth()].slice(0, 3)}. – ${b.getDate()} ${MONTH_GEN[b.getMonth()].slice(0, 3)}. ${b.getFullYear()}`;
         })();
+
+  const weekEmpty =
+    weekDays.every((d) => !(eventsByDate.get(d)?.length) && !(intervalsByDate.get(d)?.length));
+  const weekRangeShort = (() => {
+    const a = parseIso(weekDays[0]);
+    const b = parseIso(weekDays[6]);
+    return a.getMonth() === b.getMonth()
+      ? `${a.getDate()}–${b.getDate()} ${MONTH_GEN[b.getMonth()]}`
+      : `${a.getDate()} ${MONTH_GEN[a.getMonth()]} – ${b.getDate()} ${MONTH_GEN[b.getMonth()]}`;
+  })();
+  const emptyWeekNote = (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line-strong bg-surface-subtle px-4 py-3">
+      <div className="flex-1 min-w-[180px] flex flex-col">
+        <span className="text-sm font-bold">Pusty tydzień</span>
+        <span className="text-[13px] text-ink-muted">Nic nie zaplanowano na {weekRangeShort}.</span>
+      </div>
+      <button type="button" className="btn-vl" onClick={() => setAddingDate(selectedDate)}>
+        <Plus className="w-4 h-4" />
+        Dodaj trening
+      </button>
+    </div>
+  );
 
   const shiftWeek = (n: number) => setSelectedDate((d) => addDays(d, 7 * n));
   const shiftMonth = (n: number) => {
@@ -708,7 +745,11 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>
-        <p className="m-0 px-1 text-[11px] text-ink-faint">Przytrzymaj trening i przeciągnij na inny dzień.</p>
+        {weekEmpty ? (
+          emptyWeekNote
+        ) : (
+          <p className="m-0 px-1 text-[11px] text-ink-faint">Przytrzymaj trening i przeciągnij na inny dzień.</p>
+        )}
       </section>
 
       <div className="flex flex-col xl:flex-row gap-5 lg:gap-6 xl:items-start">
@@ -848,6 +889,8 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             </div>
           )}
 
+          {view === 'week' && weekEmpty && emptyWeekNote}
+
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-orange-100 border border-orange-200" />Rower (plan)</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-100 border border-sky-200" />TREX</span>
@@ -943,14 +986,14 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
 
       {selectedEvent && editDraft && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-4"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/55 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white border border-slate-200 rounded-xl p-6 space-y-5 shadow-xl">
+          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-surface border border-line rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl pb-[calc(20px+env(safe-area-inset-bottom))]">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-muted">
                   {selectedEvent.type === 'trex' ? 'Trening siłowy z ekspanderami Trex' : 'Trening na trenażerze'}
                   {' · '}
                   {new Date(`${selectedEvent.date}T12:00:00`).toLocaleDateString('pl-PL', {
@@ -960,7 +1003,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                     year: 'numeric',
                   })}
                 </p>
-                <h3 className="font-display text-lg font-bold text-slate-900">{selectedEvent.title}</h3>
+                <h3 className="font-display text-xl font-bold text-ink m-0">{selectedEvent.title}</h3>
               </div>
               <button
                 type="button"
@@ -968,9 +1011,10 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   setSelectedEvent(null);
                   setEditDraft(null);
                 }}
-                className="text-xs text-slate-500 hover:text-slate-900"
+                aria-label="Zamknij"
+                className="w-10 h-10 -mr-2 -mt-1 shrink-0 rounded-[10px] flex items-center justify-center text-ink-muted hover:bg-surface-subtle hover:text-ink cursor-pointer"
               >
-                Zamknij
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -984,7 +1028,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                       <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-medium">
                         Z kalendarza Intervals.icu
                       </span>
-                      <span className="font-mono-tabular text-slate-600">
+                      <span className="font-mono-tabular text-ink-secondary">
                         Plan: {selectedEvent.durationMin} min
                         {selectedEvent.targetTss ? ` · ${selectedEvent.targetTss} TSS` : ''}
                       </span>
@@ -1004,13 +1048,13 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                       </div>
                     )}
                     {selectedEvent.intervalsDescription ? (
-                      <pre className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 whitespace-pre-wrap font-mono-tabular leading-relaxed max-h-72 overflow-y-auto">
+                      <pre className="p-3 bg-surface-subtle border border-line rounded-lg text-xs text-ink whitespace-pre-wrap font-mono-tabular leading-relaxed max-h-72 overflow-y-auto">
                         {selectedEvent.intervalsDescription}
                       </pre>
                     ) : (
-                      <p className="text-xs text-slate-500">Brak opisu kroków w Intervals.icu.</p>
+                      <p className="text-xs text-ink-muted">Brak opisu kroków w Intervals.icu.</p>
                     )}
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-ink-muted">
                       Zmiany treningu rób w Intervals.icu – przy kolejnej synchronizacji nadpiszą wersję w VeloLab.
                     </p>
                   </div>
@@ -1019,7 +1063,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
               if (selectedEvent.strengthExercises && selectedEvent.strengthExercises.length > 0) {
                 return (
                   <div className="space-y-2">
-                    <h4 className="text-sm font-semibold text-slate-900">Ćwiczenia</h4>
+                    <h4 className="text-sm font-semibold text-ink">Ćwiczenia</h4>
                     <LibraryExerciseList exercises={selectedEvent.strengthExercises} />
                   </div>
                 );
@@ -1028,34 +1072,34 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
               return (
                 <div className="space-y-4">
                   {planDay && (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs text-slate-700">
-                      <p className="text-sm text-slate-900 leading-relaxed">{planDay.summary}</p>
+                    <div className="p-4 bg-surface-subtle border border-line rounded-lg space-y-2 text-xs text-ink-secondary">
+                      <p className="text-sm text-ink leading-relaxed">{planDay.summary}</p>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                         <div>
-                          <div className="text-slate-500">{planDay.type === 'trex' ? 'Gumy' : 'Moc'}</div>
-                          <div className="font-mono-tabular font-semibold text-slate-900">
+                          <div className="text-ink-muted">{planDay.type === 'trex' ? 'Gumy' : 'Moc'}</div>
+                          <div className="font-mono-tabular font-semibold text-ink">
                             {planDay.type === 'trex'
                               ? planDay.power(ftpWatts).replace(/^Gumy?:\s*/, '')
                               : planDay.power(ftpWatts)}
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">{planDay.type === 'trex' ? 'Tempo' : 'Kadencja'}</div>
-                          <div className="font-semibold text-slate-900">{planDay.cadence}</div>
+                          <div className="text-ink-muted">{planDay.type === 'trex' ? 'Tempo' : 'Kadencja'}</div>
+                          <div className="font-semibold text-ink">{planDay.cadence}</div>
                         </div>
                         <div>
-                          <div className="text-slate-500">Czas</div>
-                          <div className="font-mono-tabular font-semibold text-slate-900">
+                          <div className="text-ink-muted">Czas</div>
+                          <div className="font-mono-tabular font-semibold text-ink">
                             {planDay.durationMin} min
                           </div>
                         </div>
                       </div>
                       <p>
-                        <span className="font-medium text-slate-900">Rozgrzewka: </span>
+                        <span className="font-medium text-ink">Rozgrzewka: </span>
                         {planDay.warmup}
                       </p>
                       <p>
-                        <span className="font-medium text-slate-900">Schłodzenie: </span>
+                        <span className="font-medium text-ink">Schłodzenie: </span>
                         {planDay.cooldown}
                       </p>
                     </div>
@@ -1079,7 +1123,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   setSelectedEvent(null);
                   setEditDraft(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+                className="btn-vl !bg-green-600 !border-green-700 !text-white hover:!bg-green-700"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Oznacz jako ukończony</span>
@@ -1091,7 +1135,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   setSelectedEvent(null);
                   setEditDraft(null);
                 }}
-                className="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200"
+                className="btn-vl"
               >
                 Przywróć zaplanowany
               </button>
@@ -1102,7 +1146,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   setSelectedEvent(null);
                   setEditDraft(null);
                 }}
-                className="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200"
+                className="btn-vl"
               >
                 Pominięty
               </button>
@@ -1111,7 +1155,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             <div className="space-y-3">
               {selectedEvent.type === 'cycling' && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-ink-muted mb-1.5">
                     Podmień jednostkę z bazy treningów
                   </label>
                   <select
@@ -1128,7 +1172,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                         });
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className="w-full h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                   >
                     <option value="">-- Zachowaj obecny --</option>
                     {workouts.map((w) => (
@@ -1142,16 +1186,16 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-1">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Data</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1.5">Data</label>
                   <input
                     type="date"
                     value={editDraft.date}
                     onChange={(e) => setEditDraft({ ...editDraft, date: e.target.value })}
-                    className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-200 rounded-lg"
+                    className="w-full font-mono-tabular h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Czas (min)</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1.5">Czas (min)</label>
                   <input
                     type="number"
                     min={5}
@@ -1160,11 +1204,11 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                     onChange={(e) =>
                       setEditDraft({ ...editDraft, durationMin: Number(e.target.value) || 30 })
                     }
-                    className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-200 rounded-lg"
+                    className="w-full font-mono-tabular h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">TSS</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1.5">TSS</label>
                   <input
                     type="number"
                     min={0}
@@ -1173,33 +1217,33 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                     onChange={(e) =>
                       setEditDraft({ ...editDraft, targetTss: Number(e.target.value) || 0 })
                     }
-                    className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-200 rounded-lg"
+                    className="w-full font-mono-tabular h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Tytuł</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1.5">Tytuł</label>
                 <input
                   type="text"
                   value={editDraft.title}
                   onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Notatki</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1.5">Notatki</label>
                 <textarea
                   rows={2}
                   value={editDraft.notes}
                   onChange={(e) => setEditDraft({ ...editDraft, notes: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-between pt-3 border-t border-line">
               <button
                 type="button"
                 onClick={() => {
@@ -1208,7 +1252,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   setEditDraft(null);
                   onDeleteEvent(ev);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg"
+                className="btn-vl !border-transparent !text-red-700 hover:!bg-red-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Usuń z kalendarza</span>
@@ -1217,7 +1261,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
               <button
                 type="button"
                 onClick={handleSaveEdit}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700"
+                className="btn-vl-primary"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Zapisz zmiany</span>
@@ -1230,33 +1274,34 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
       {/* Add New Event Modal */}
       {addingDate && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 p-4"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/55 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleCreateSubmit}
-            className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md max-h-[92vh] overflow-y-auto bg-surface border border-line rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl pb-[calc(20px+env(safe-area-inset-bottom))]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-slate-900">
-                Dodaj sesję ({addingDate})
+              <h3 className="font-display text-xl font-bold text-ink m-0">
+                Dodaj trening · {addingDate.slice(8, 10)}.{addingDate.slice(5, 7)}
               </h3>
               <button
                 type="button"
                 onClick={() => setAddingDate(null)}
-                className="text-xs text-slate-500 hover:text-slate-900"
+                aria-label="Zamknij"
+                className="w-10 h-10 -mr-2 -mt-1 shrink-0 rounded-[10px] flex items-center justify-center text-ink-muted hover:bg-surface-subtle hover:text-ink cursor-pointer"
               >
-                Zamknij
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex gap-2 p-1 bg-slate-100 rounded-lg">
+            <div className="flex gap-1 p-1 bg-line rounded-xl">
               <button
                 type="button"
                 onClick={() => setNewEventForm({ ...newEventForm, type: 'cycling' })}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-md ${
-                  newEventForm.type === 'cycling' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                className={`flex-1 h-9 text-[13px] font-semibold rounded-lg cursor-pointer ${
+                  newEventForm.type === 'cycling' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted'
                 }`}
               >
                 Trenażer kolarski
@@ -1272,8 +1317,8 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                     targetTss: 15,
                   })
                 }
-                className={`flex-1 py-1.5 text-xs font-medium rounded-md ${
-                  newEventForm.type === 'trex' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                className={`flex-1 h-9 text-[13px] font-semibold rounded-lg cursor-pointer ${
+                  newEventForm.type === 'trex' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted'
                 }`}
               >
                 Taśmy TREX
@@ -1282,7 +1327,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
 
             {newEventForm.type === 'cycling' && (
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-ink-muted mb-1.5">
                   Wybierz z bazy treningów
                 </label>
                 <select
@@ -1299,7 +1344,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                       });
                     }
                   }}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                  className="w-full h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                 >
                   {workouts.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -1311,19 +1356,19 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Nazwa</label>
+              <label className="block text-xs font-semibold text-ink-muted mb-1.5">Nazwa</label>
               <input
                 type="text"
                 required
                 value={newEventForm.title}
                 onChange={(e) => setNewEventForm({ ...newEventForm, title: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                className="w-full h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Czas (min)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1.5">Czas (min)</label>
                 <input
                   type="number"
                   min={5}
@@ -1332,11 +1377,11 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   onChange={(e) =>
                     setNewEventForm({ ...newEventForm, durationMin: Number(e.target.value) || 30 })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-200 rounded-lg"
+                  className="w-full font-mono-tabular h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">TSS</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1.5">TSS</label>
                 <input
                   type="number"
                   min={0}
@@ -1345,7 +1390,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                   onChange={(e) =>
                     setNewEventForm({ ...newEventForm, targetTss: Number(e.target.value) || 0 })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-200 rounded-lg"
+                  className="w-full font-mono-tabular h-11 px-3 text-sm bg-surface text-ink border border-line-strong rounded-[10px] focus:outline-none focus:ring-2 focus:ring-brand/30"
                 />
               </div>
             </div>
@@ -1354,13 +1399,13 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
               <button
                 type="button"
                 onClick={() => setAddingDate(null)}
-                className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg"
+                className="btn-vl"
               >
                 Anuluj
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700"
+                className="btn-vl-primary"
               >
                 Dodaj sesję
               </button>
