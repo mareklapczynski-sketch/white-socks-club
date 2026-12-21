@@ -72,7 +72,7 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [x] Zapis tylko zmienionych dokumentów (oszczędność limitu darmowego planu), pamięć offline Firestore.
 - [x] Sprawdzone na emulatorach (`VITE_USE_EMULATORS=1`): rejestracja → potwierdzenie → przeniesienie → zmiana statusu → wylogowanie → ponowne logowanie.
 - [ ] Klucze Intervals.icu i Stravy oraz ustawienia źródeł na koncie (`private/…`) — razem z etapem 8.
-- [ ] Wgranie reguł do Firebase przed wysłaniem zmian na stronę.
+- [x] Reguły wgrane do Firebase (`npx firebase deploy --only firestore:rules`, 2026-12-21); odczyt bez logowania odrzucany.
 
 ### Etap 5 — Konta: funkcje (wygląd ekranów osobno)
 - [x] Rejestracja: e-mail + hasło lub Google (karta „Konto” w Profilu).
