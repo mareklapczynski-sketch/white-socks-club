@@ -66,7 +66,13 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [x] Testy w emulatorze: 23/23 (12 prób ataku + scenariusze właściciela i trenera); kontrola z otwartymi regułami: 17 testów pada: 12 prób ataku z `security_spec.md` (odczyt cudzych danych, podszycie się, sfałszowane daty…) — każda odrzucona.
 
 ### Etap 4 — Podmiana magazynu danych
-- [ ] Wnętrze funkcji w `src/services/firestoreStore.ts` (pobierz profil, zapisz plan, zmień trening…) przepięte z pamięci przeglądarki na Firestore; ekrany bez zmian.
+- [x] `src/services/firestoreStore.ts` ma dwa miejsca zapisu za tym samym API: przeglądarka i konto (`src/services/cloudBackend.ts`); ekrany bez zmian.
+- [x] Po zalogowaniu (potwierdzony e-mail lub Google) zawodnik domyślny zapisuje się na koncie; pozostali zawodnicy zostają w przeglądarce.
+- [x] Bramka `src/components/AccountGate.tsx`: logowanie i wylogowanie uruchamiają aplikację od nowa z właściwymi danymi.
+- [x] Zapis tylko zmienionych dokumentów (oszczędność limitu darmowego planu), pamięć offline Firestore.
+- [x] Sprawdzone na emulatorach (`VITE_USE_EMULATORS=1`): rejestracja → potwierdzenie → przeniesienie → zmiana statusu → wylogowanie → ponowne logowanie.
+- [ ] Klucze Intervals.icu i Stravy oraz ustawienia źródeł na koncie (`private/…`) — razem z etapem 8.
+- [ ] Wgranie reguł do Firebase przed wysłaniem zmian na stronę.
 
 ### Etap 5 — Konta: funkcje (wygląd ekranów osobno)
 - [x] Rejestracja: e-mail + hasło lub Google (karta „Konto” w Profilu).
@@ -75,9 +81,9 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [ ] Ustawienia konta: zmiana hasła, eksport wszystkich danych, usunięcie konta razem z danymi — po etapie 4 (dane muszą być już w bazie).
 
 ### Etap 6 — Przeniesienie obecnych danych
-- [ ] Przy pierwszym logowaniu: wykrycie danych lokalnych lub wskazanie pliku kopii.
-- [ ] Podsumowanie (liczba treningów, planów…) i przeniesienie na konto po potwierdzeniu.
-- [ ] Nic nie jest kasowane automatycznie — dane lokalne zostają.
+- [x] Przy pierwszym logowaniu: wykrycie danych lokalnych (zawodnik domyślny). Wskazanie pliku kopii — do zrobienia.
+- [x] Przeniesienie na konto po potwierdzeniu (ekran „Przenieść dane na konto?”); alternatywa: puste konto.
+- [x] Nic nie jest kasowane — dane lokalne zostają (sprawdzone).
 
 ### Etap 7 — Strava przez serwer (Cloudflare Worker)
 - [ ] Jedna aplikacja Strava dla White Socks Club; użytkownik klika tylko „Połącz ze Stravą”.

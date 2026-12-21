@@ -43,6 +43,7 @@ import {
   deleteCalendarEvent,
   deleteUserWorkout,
   fetchAthleteProfile,
+  isCloudActive,
   fetchCalendarEvents,
   fetchHealthLogs,
   fetchTrexLogs,
@@ -232,7 +233,7 @@ export default function App() {
         }
         setWorkouts(userWorkouts);
 
-        if (signedInUser.uid === LOCAL_USER_ID && !isStudio260Imported()) {
+        if (signedInUser.uid === LOCAL_USER_ID && !isCloudActive() && !isStudio260Imported()) {
           const { plan, events } = buildStudio260PlanAndEvents(
             signedInUser.uid,
             userProfile.ftpWatts,

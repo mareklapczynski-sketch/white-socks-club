@@ -5,7 +5,7 @@
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
-  onAuthStateChanged,
+  onIdTokenChanged,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -31,8 +31,9 @@ export function isVerified(user: User | null): boolean {
 
 export function useAccount(): AccountState {
   const [state, setState] = useState<AccountState>(() => ({ ready: false, user: null }));
+  // onIdTokenChanged (a nie onAuthStateChanged): reaguje też na odświeżenie tokenu po potwierdzeniu e-maila.
   useEffect(
-    () => onAuthStateChanged(firebaseAuth(), (user) => setState({ ready: true, user })),
+    () => onIdTokenChanged(firebaseAuth(), (user) => setState({ ready: true, user })),
     []
   );
   return state;
