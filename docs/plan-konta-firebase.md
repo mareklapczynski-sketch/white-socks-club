@@ -125,4 +125,4 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [x] Zawodnik dodaje trenera po jego identyfikatorze (Profil → „Współpraca z trenerem”), rola: podgląd albo podgląd i układanie planu.
 - [x] Trener widzi udostępnionych zawodników w przełączniku; z rolą „edit” zmienia plan i kalendarz, nigdy nie widzi `private/…`.
 - [x] Zawodnik odbiera dostęp, trener może zrezygnować.
-- [ ] Wgrać reguły i indeks (`firestore.rules`, `firestore.indexes.json`) do projektu white-socks-club.
+- [x] Wgrać reguły i indeks (`firestore.rules`, `firestore.indexes.json`) do projektu white-socks-club.
