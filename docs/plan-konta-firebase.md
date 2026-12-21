@@ -63,7 +63,7 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 ### Etap 3 — Reguły bezpieczeństwa
 - [x] Zasada nadrzędna: odczyt i zapis tylko `users/{swoje uid}/…`, wymagany potwierdzony e-mail.
 - [x] Walidacja pól: zakresy FTP/wagi, format dat, limity długości list, blokada obcych pól i zmiany właściciela.
-- [ ] ⏳ Testy w emulatorze (napisane; do uruchomienia — wymaga Javy): 12 prób ataku z `security_spec.md` (odczyt cudzych danych, podszycie się, sfałszowane daty…) — każda odrzucona.
+- [x] Testy w emulatorze: 23/23 (12 prób ataku + scenariusze właściciela i trenera); kontrola z otwartymi regułami: 17 testów pada: 12 prób ataku z `security_spec.md` (odczyt cudzych danych, podszycie się, sfałszowane daty…) — każda odrzucona.
 
 ### Etap 4 — Podmiana magazynu danych
 - [ ] Wnętrze funkcji w `src/services/firestoreStore.ts` (pobierz profil, zapisz plan, zmień trening…) przepięte z pamięci przeglądarki na Firestore; ekrany bez zmian.
@@ -92,7 +92,7 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [ ] Opcjonalnie później: App Check (ochrona przed botami i nadużyciem bazy spoza aplikacji).
 
 ### Etap 10 — Testy i wdrożenie
-- [ ] Testy reguł w emulatorze.
+- [x] Testy reguł w emulatorze (`npm run test:rules`, opis w `tests/README.md`).
 - [ ] Test całej ścieżki: rejestracja → import → praca na dwóch urządzeniach → usunięcie konta.
 - [ ] Wdrożenie na whitesocksclub.pl.
 
