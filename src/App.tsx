@@ -900,7 +900,10 @@ export default function App() {
             onRequestGoogleSync={() => undefined}
             onRequestGoogleFetch={async () => undefined}
             onPushToIntervals={handlePushToIntervals}
-            onPullFromIntervals={() => handleSyncFromIntervals(false)}
+            onPullFromIntervals={async () => {
+              // plan z kalendarza Intervals.icu + świeża lista wykonanych aktywności
+              await Promise.all([handleSyncFromIntervals(false), loadIntervals()]);
+            }}
             pullingIntervals={pullingIntervals}
             lastIntervalsSync={lastIntervalsSync}
             ftpWatts={activeProfile.ftpWatts}
