@@ -8,6 +8,9 @@
  */
 import {
   collection,
+  collectionGroup,
+  query,
+  where,
   deleteDoc,
   doc,
   getDoc,
@@ -111,4 +114,27 @@ export function cloudBackend(accountUid: string): StoreBackend {
 export async function accountHasProfile(accountUid: string): Promise<boolean> {
   const snap = await getDoc(doc(firestore(), 'users', accountUid));
   return snap.exists();
+}
+
+const USER_COLLECTIONS = ['healthLogs', 'workouts', 'plans', 'calendarEvents', 'trexLogs', 'private', 'shares'] as const;
+
+/**
+ * Usuwa wszystkie dane konta z Firestore: podkolekcje, profil oraz wpisy, w których
+ * ten użytkownik jest trenerem innych zawodników.
+ */
+export async function deleteAccountData(accountUid: string): Promise<void> {
+  const db = firestore();
+  const refs = [];
+  for (const name of USER_COLLECTIONS) {
+    const snap = await getDocs(collection(db, 'users', accountUid, name));
+    refs.push(...snap.docs.map((d) => d.ref));
+  }
+  const coaching = await getDocs(query(collectionGroup(db, 'shares'), where('coachUid', '==', accountUid)));
+  refs.push(...coaching.docs.map((d) => d.ref));
+  refs.push(doc(db, 'users', accountUid));
+  for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + BATCH_LIMIT).forEach((r) => batch.delete(r));
+    await batch.commit();
+  }
 }

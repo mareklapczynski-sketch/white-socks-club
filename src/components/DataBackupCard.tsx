@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { accountPrivateAsBackupEntries, copyBrowserPrivateToAccount } from '../services/accountPrivate';
 import { Download, Upload } from 'lucide-react';
 import { ConfirmationModal } from './ConfirmationModal';
 import {
@@ -30,7 +31,9 @@ export const DataBackupCard: React.FC = () => {
     setBusy(true);
     try {
       // Zalogowany: dane zawodnika domyślnego bierzemy z konta, nie z przeglądarki.
-      const overrides = accountUid ? await accountDataAsBackupEntries(accountUid) : {};
+      const overrides = accountUid
+        ? { ...(await accountDataAsBackupEntries(accountUid)), ...accountPrivateAsBackupEntries(accountUid) }
+        : {};
       const n = downloadBackup(includeSecrets, overrides);
       setMessage({ tone: 'ok', text: `Pobrano plik kopii (${n} wpisów).` });
     } catch {
@@ -70,6 +73,7 @@ export const DataBackupCard: React.FC = () => {
     if (accountUid) {
       try {
         await copyLocalDataToAccount(accountUid);
+        await copyBrowserPrivateToAccount(accountUid);
       } catch (err) {
         console.error('Backup to account failed:', err);
         setBusy(false);

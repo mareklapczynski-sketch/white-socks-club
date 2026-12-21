@@ -138,10 +138,12 @@ service cloud.firestore {
     }
 
     function validShare(d, coachUid) {
-      return d.keys().hasOnly(['ownerId', 'coachUid', 'coachEmail', 'role', 'updatedAt'])
+      return d.keys().hasOnly(['ownerId', 'coachUid', 'coachEmail', 'role', 'updatedAt', 'athleteName', 'athleteEmail'])
         && d.coachUid == coachUid
         && str(d.coachEmail, 200)
-        && d.role in ['view', 'edit'];
+        && d.role in ['view', 'edit']
+        && optStr(d, 'athleteName', 120)
+        && optStr(d, 'athleteEmail', 200);
     }
 
     // ---------- ścieżki ----------
@@ -198,6 +200,11 @@ service cloud.firestore {
           && stamped(userId) && validShare(request.resource.data, coachUid);
         allow delete: if isOwner(userId) || (signedIn() && request.auth.uid == coachUid);
       }
+    }
+
+    // Trener odnajduje zawodników, którzy mu udostępnili dane (zapytanie po coachUid == jego uid).
+    match /{path=**}/shares/{coachUid} {
+      allow read: if signedIn() && resource.data.coachUid == request.auth.uid;
     }
   }
 }

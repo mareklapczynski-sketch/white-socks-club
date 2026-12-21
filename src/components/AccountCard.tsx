@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { LogIn, LogOut, MailCheck, RefreshCw, UserPlus } from 'lucide-react';
+import { CloudUpload, KeyRound, LogIn, LogOut, MailCheck, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import {
   accountErrorMessage,
+  changePassword,
+  deleteAccountWithData,
+  hasPasswordLogin,
   isVerified,
   logOut,
   refreshVerification,
@@ -12,6 +15,7 @@ import {
   signInWithGoogle,
   useAccount,
 } from '../services/account';
+import { accountIntegrations, browserIntegrations, copyBrowserPrivateToAccount } from '../services/accountPrivate';
 
 type Mode = 'login' | 'register' | 'reset';
 
@@ -93,8 +97,8 @@ export const AccountCard: React.FC = () => {
         Konto
       </h2>
       <p className="mt-1 text-sm text-ink-secondary">
-        Konto pozwoli trzymać dane w chmurze i korzystać z nich na każdym urządzeniu. Na razie dane nadal zapisują
-        się w tej przeglądarce — przeniesienie ich na konto dojdzie w kolejnej wersji.
+        Po zalogowaniu Twoje dane, połączenia z Intervals.icu i Stravą oraz ustawienia są zapisane na koncie
+        i dostępne na każdym urządzeniu. Bez logowania wszystko zostaje w tej przeglądarce.
       </p>
     </div>
   );
@@ -196,6 +200,7 @@ export const AccountCard: React.FC = () => {
             </p>
           </div>
         </div>
+        <BrowserIntegrationsOffer uid={user.uid} />
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-vl" disabled={busy} onClick={() => run(logOut)}>
             <LogOut className="w-4 h-4" aria-hidden="true" />
@@ -203,6 +208,7 @@ export const AccountCard: React.FC = () => {
           </button>
         </div>
         {feedback}
+        <AccountSettings withPassword={hasPasswordLogin(user)} email={user.email ?? ''} />
       </section>
     );
   }
@@ -326,5 +332,187 @@ export const AccountCard: React.FC = () => {
         )}
       </p>
     </section>
+  );
+};
+
+/** Propozycja przeniesienia połączeń zapisanych w przeglądarce przed zalogowaniem. */
+const BrowserIntegrationsOffer: React.FC<{ uid: string }> = ({ uid }) => {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const local = browserIntegrations();
+  const account = accountIntegrations(uid);
+  const missing = [
+    local.intervals && !account.intervals ? 'Intervals.icu' : null,
+    local.strava && !account.strava ? 'Strava' : null,
+  ].filter(Boolean) as string[];
+  if (state === 'done') {
+    return (
+      <p role="status" className="text-sm text-ink-secondary">
+        Połączenia są na koncie. Odświeżam aplikację…
+      </p>
+    );
+  }
+  if (missing.length === 0) return null;
+  return (
+    <div className="p-4 rounded-xl border border-[var(--vl-line)] bg-[var(--vl-surface-subtle)] space-y-3">
+      <p className="text-sm text-ink">
+        W tej przeglądarce jest połączenie z <strong>{missing.join(' i ')}</strong> zapisane przed zalogowaniem.
+        Przenieść je na konto? W przeglądarce nic nie zostanie usunięte.
+      </p>
+      {state === 'error' && (
+        <p role="alert" className="text-sm text-red-600">
+          Nie udało się przenieść połączeń. Spróbuj ponownie.
+        </p>
+      )}
+      <button
+        type="button"
+        className="btn-vl-primary"
+        disabled={state === 'busy'}
+        onClick={async () => {
+          setState('busy');
+          try {
+            await copyBrowserPrivateToAccount(uid);
+            setState('done');
+            window.setTimeout(() => window.location.reload(), 800);
+          } catch {
+            setState('error');
+          }
+        }}
+      >
+        <CloudUpload className="w-4 h-4" aria-hidden="true" />
+        Przenieś połączenia na konto
+      </button>
+    </div>
+  );
+};
+
+/** Zmiana hasła i usunięcie konta. */
+const AccountSettings: React.FC<{ withPassword: boolean; email: string }> = ({ withPassword, email }) => {
+  const [open, setOpen] = useState<'none' | 'password' | 'delete'>('none');
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [next2, setNext2] = useState('');
+  const [confirmText, setConfirmText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const toggle = (which: 'password' | 'delete') => {
+    setOpen((o) => (o === which ? 'none' : which));
+    setCurrent('');
+    setNext('');
+    setNext2('');
+    setConfirmText('');
+    setMessage(null);
+  };
+
+  const submitPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (next.length < 8) return setMessage({ tone: 'error', text: 'Nowe hasło musi mieć co najmniej 8 znaków.' });
+    if (next !== next2) return setMessage({ tone: 'error', text: 'Nowe hasła nie są takie same.' });
+    setBusy(true);
+    setMessage(null);
+    try {
+      await changePassword(current, next);
+      setOpen('none');
+      setMessage({ tone: 'ok', text: 'Hasło zostało zmienione.' });
+    } catch (err) {
+      setMessage({ tone: 'error', text: accountErrorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (confirmText.trim().toUpperCase() !== 'USUŃ') {
+      return setMessage({ tone: 'error', text: 'Wpisz USUŃ, żeby potwierdzić.' });
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      await deleteAccountWithData(withPassword ? current : null);
+      window.location.reload();
+    } catch (err) {
+      setMessage({ tone: 'error', text: accountErrorMessage(err) });
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="pt-4 border-t border-[var(--vl-line)] space-y-3">
+      <h3 className="text-sm font-semibold text-ink">Ustawienia konta</h3>
+      <div className="flex flex-wrap gap-2">
+        {withPassword && (
+          <button type="button" className="btn-vl" aria-expanded={open === 'password'} onClick={() => toggle('password')}>
+            <KeyRound className="w-4 h-4" aria-hidden="true" />
+            Zmień hasło
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn-vl text-red-700"
+          aria-expanded={open === 'delete'}
+          onClick={() => toggle('delete')}
+        >
+          <Trash2 className="w-4 h-4" aria-hidden="true" />
+          Usuń konto
+        </button>
+      </div>
+
+      {open === 'password' && (
+        <form onSubmit={submitPassword} className="space-y-3 max-w-md" noValidate>
+          <label className="block text-sm text-ink-secondary">
+            Obecne hasło
+            <input type="password" autoComplete="current-password" className={`${inputCls} mt-1`} value={current} onChange={(e) => setCurrent(e.target.value)} />
+          </label>
+          <label className="block text-sm text-ink-secondary">
+            Nowe hasło (min. 8 znaków)
+            <input type="password" autoComplete="new-password" className={`${inputCls} mt-1`} value={next} onChange={(e) => setNext(e.target.value)} />
+          </label>
+          <label className="block text-sm text-ink-secondary">
+            Powtórz nowe hasło
+            <input type="password" autoComplete="new-password" className={`${inputCls} mt-1`} value={next2} onChange={(e) => setNext2(e.target.value)} />
+          </label>
+          <button type="submit" className="btn-vl-primary" disabled={busy}>
+            Zapisz nowe hasło
+          </button>
+        </form>
+      )}
+
+      {open === 'delete' && (
+        <form onSubmit={submitDelete} className="space-y-3 max-w-md p-4 rounded-xl border border-red-200 bg-red-50" noValidate>
+          <p className="text-sm text-ink">
+            Konto <strong>{email}</strong> zostanie usunięte razem ze wszystkimi danymi na nim: profilem, planami,
+            kalendarzem, treningami, dziennikiem TREX, połączeniami i udostępnieniami trenerom.{' '}
+            <strong>Tego nie da się cofnąć.</strong>
+          </p>
+          <p className="text-sm text-ink-secondary">
+            Jeśli chcesz zachować dane, najpierw pobierz kopię w karcie „Kopia danych”. Dane zapisane w tej
+            przeglądarce bez logowania zostaną.
+          </p>
+          {withPassword ? (
+            <label className="block text-sm text-ink-secondary">
+              Hasło
+              <input type="password" autoComplete="current-password" className={`${inputCls} mt-1`} value={current} onChange={(e) => setCurrent(e.target.value)} />
+            </label>
+          ) : (
+            <p className="text-sm text-ink-secondary">Po kliknięciu potwierdzisz tożsamość w oknie Google.</p>
+          )}
+          <label className="block text-sm text-ink-secondary">
+            Wpisz <strong>USUŃ</strong>, żeby potwierdzić
+            <input type="text" autoComplete="off" className={`${inputCls} mt-1`} value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
+          </label>
+          <button type="submit" className="btn-vl-primary bg-red-600 border-red-600 hover:bg-red-700" disabled={busy}>
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            {busy ? 'Usuwam…' : 'Usuń konto i dane'}
+          </button>
+        </form>
+      )}
+
+      {message && (
+        <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${message.tone === 'error' ? 'text-red-600' : 'text-ink-secondary'}`}>
+          {message.text}
+        </p>
+      )}
+    </div>
   );
 };

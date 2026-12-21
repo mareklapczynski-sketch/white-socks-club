@@ -5,6 +5,7 @@
  * Dane (aplikacja, tokeny, pobrane aktywności) są zapisywane osobno dla każdego zawodnika.
  */
 import { getActiveAthleteId, scopedKey } from './athletes';
+import { privateChanged } from './accountPrivate';
 
 const STRAVA_AUTH = 'https://www.strava.com/oauth/authorize';
 const STRAVA_TOKEN = 'https://www.strava.com/oauth/token';
@@ -51,6 +52,7 @@ function write(base: string, value: unknown, athleteId?: string) {
   try {
     if (value === null) window.localStorage.removeItem(scopedKey(base, athleteId));
     else window.localStorage.setItem(scopedKey(base, athleteId), JSON.stringify(value));
+    privateChanged(base, athleteId);
   } catch {
     // localStorage niedostępny
   }

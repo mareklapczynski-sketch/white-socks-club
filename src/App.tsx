@@ -44,6 +44,8 @@ import {
   deleteUserWorkout,
   fetchAthleteProfile,
   isCloudActive,
+  cloudAccountId,
+  defaultWorkoutsFor,
   fetchCalendarEvents,
   fetchHealthLogs,
   fetchTrexLogs,
@@ -71,7 +73,17 @@ import {
   removeAthlete,
   scopedKey,
   setActiveAthleteId,
+  setSharedAthletes,
+  sharedRole,
 } from './services/athletes';
+import {
+  accountUidOfShared,
+  isSharedAthleteId,
+  leaveAthlete,
+  listMyAthletes,
+  sharedAthleteId,
+  SHARES_CHANGED_EVENT,
+} from './services/sharing';
 import {
   fetchIntervalsCalendar,
   clearIntervalsCredentials,
@@ -114,6 +126,7 @@ export default function App() {
         const [p, pl] = await Promise.all([fetchAthleteProfile(e.id), fetchUserPlans(e.id)]);
         return {
           id: e.id,
+          shared: e.shared,
           name: p?.displayName || e.name,
           ftpWatts: p?.ftpWatts,
           weightKg: p?.weightKg,
@@ -176,6 +189,40 @@ export default function App() {
     []
   );
 
+  // Zawodnicy, którzy udostępnili dane zalogowanemu trenerowi — dołączają do przełącznika zawodników.
+  const loadSharedAthletes = useCallback(async () => {
+    const me = cloudAccountId();
+    if (!me) return;
+    try {
+      const list = await listMyAthletes(me);
+      setSharedAthletes(
+        list.map((a) => ({ id: sharedAthleteId(a.athleteUid), name: a.name, createdAt: '', shared: a.role }))
+      );
+    } catch (err) {
+      console.warn('Nie udało się pobrać udostępnionych zawodników.', err);
+    }
+    await refreshAthletes();
+  }, [refreshAthletes]);
+
+  useEffect(() => {
+    void loadSharedAthletes();
+    const onChange = () => void loadSharedAthletes();
+    window.addEventListener(SHARES_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(SHARES_CHANGED_EVENT, onChange);
+  }, [loadSharedAthletes]);
+
+  // Zapis odrzucony przez reguły (np. trener z rolą „podgląd”) — czytelny komunikat zamiast cichego błędu.
+  useEffect(() => {
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if ((e.reason as { code?: string })?.code === 'permission-denied') {
+        e.preventDefault();
+        showToast('err', 'Brak uprawnień do zmiany tych danych. Zawodnik udostępnił je tylko do podglądu.');
+      }
+    };
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, [showToast]);
+
   const navigateToTab = useCallback((tab: AppTabId, subTab?: 'garmin' | 'intervals') => {
     setActiveTab(tab);
     if (subTab) setDataSubTab(subTab);
@@ -203,6 +250,7 @@ export default function App() {
     async (signedInUser: { uid: string }) => {
       setLoadingWorkspace(true);
       try {
+        const sharedAthlete = isSharedAthleteId(signedInUser.uid);
         let userProfile = await fetchAthleteProfile(signedInUser.uid);
         if (!userProfile) {
           const entryName = listAthleteEntries().find((a) => a.id === signedInUser.uid)?.name;
@@ -222,14 +270,17 @@ export default function App() {
             preferredDays: [2, 4, 6, 7],
             autoSyncGoogleCalendar: false,
           };
-          await saveAthleteProfile(signedInUser.uid, defaultProfile, true);
+          // profilu udostępnionego zawodnika trener nie zapisuje — pokazujemy wartości domyślne
+          if (!sharedAthlete) await saveAthleteProfile(signedInUser.uid, defaultProfile, true);
           userProfile = { uid: signedInUser.uid, ...defaultProfile };
         }
         setProfile(userProfile);
 
         let userWorkouts = await fetchUserWorkouts(signedInUser.uid);
         if (userWorkouts.length === 0) {
-          userWorkouts = await seedDefaultWorkoutsForUser(signedInUser.uid);
+          userWorkouts = sharedAthlete
+            ? defaultWorkoutsFor(signedInUser.uid)
+            : await seedDefaultWorkoutsForUser(signedInUser.uid);
         }
         setWorkouts(userWorkouts);
 
@@ -625,6 +676,24 @@ export default function App() {
   };
 
   const handleDeleteAthlete = (a: AthleteSummary) => {
+    if (a.shared) {
+      setPendingConfirm({
+        title: `Przestać prowadzić zawodnika ${a.name}?`,
+        description:
+          'Stracisz dostęp do jego danych. Dane zawodnika na jego koncie zostają bez zmian — może Cię dodać ponownie.',
+        confirmLabel: 'Przestań prowadzić',
+        destructive: true,
+        run: async () => {
+          const me = cloudAccountId();
+          if (!me) return;
+          await leaveAthlete(accountUidOfShared(a.id), me);
+          if (a.id === athleteId) await switchAthlete(DEFAULT_ATHLETE_ID);
+          await loadSharedAthletes();
+          showToast('ok', `Nie prowadzisz już zawodnika ${a.name}.`);
+        },
+      });
+      return;
+    }
     setPendingConfirm({
       title: `Usunąć zawodnika ${a.name}?`,
       description:
@@ -725,6 +794,17 @@ export default function App() {
       )}
 
       <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
+        {sharedRole(athleteId) && (
+          <p
+            role="note"
+            className="mb-4 px-4 py-3 rounded-xl border border-sky-200 bg-sky-50 text-sm text-sky-900"
+          >
+            Oglądasz dane zawodnika, który Ci je udostępnił.{' '}
+            {sharedRole(athleteId) === 'edit'
+              ? 'Możesz układać mu plan i kalendarz; profil, treningi z bazy i dziennik zmienia tylko on.'
+              : 'To tylko podgląd — zmian nie da się zapisać.'}
+          </p>
+        )}
         {loadingWorkspace && !profile ? (
           <div role="status" aria-live="polite" className="flex flex-col gap-5 lg:gap-6">
             <span className="sr-only">Wczytywanie danych zawodnika…</span>

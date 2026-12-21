@@ -8,6 +8,8 @@ export interface AthleteSummary {
   weightKg?: number;
   planTitle?: string;
   isDefault: boolean;
+  /** Zawodnik, który udostępnił Ci dane jako trenerowi. */
+  shared?: 'view' | 'edit';
 }
 
 export function initials(name: string) {
@@ -163,6 +165,11 @@ export function AthleteSwitcher({
                       <span className="text-sm font-semibold truncate">
                         {name}
                         {a.isDefault && <span className="ml-1.5 text-[11px] font-medium text-ink-faint">ty</span>}
+                        {a.shared && (
+                          <span className="ml-1.5 text-[11px] font-medium text-ink-faint">
+                            {a.shared === 'edit' ? 'udostępniony' : 'podgląd'}
+                          </span>
+                        )}
                       </span>
                       {a.ftpWatts !== undefined && (
                         <span className="font-mono-tabular text-[11px] text-ink-muted">FTP {on ? activeFtp : a.ftpWatts} W</span>

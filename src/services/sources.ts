@@ -7,6 +7,7 @@
 import type { IntervalsActivity } from '../types/training';
 import type { StravaActivity } from './stravaService';
 import { scopedKey } from './athletes';
+import { privateChanged } from './accountPrivate';
 
 export type RideSource = 'intervals' | 'strava';
 
@@ -57,6 +58,7 @@ function readJson<T>(base: string, fallback: T): T {
 function writeJson(base: string, value: unknown) {
   try {
     window.localStorage.setItem(scopedKey(base), JSON.stringify(value));
+    privateChanged(base);
   } catch {
     // localStorage niedostępny
   }

@@ -4,6 +4,7 @@
  * albo na inne urządzenie. Przeglądarka trzyma dane osobno dla każdej domeny.
  */
 
+import { ACCOUNT_KEY_PREFIX } from './athletes';
 const PREFIX = 'velolab.';
 const FORMAT = 'white-socks-club-backup';
 const VERSION = 1;
@@ -38,7 +39,7 @@ function appKeys(): string[] {
   const keys: string[] = [];
   for (let i = 0; i < window.localStorage.length; i++) {
     const k = window.localStorage.key(i);
-    if (k && k.startsWith(PREFIX) && !SKIP_KEYS.has(k)) keys.push(k);
+    if (k && k.startsWith(PREFIX) && !k.startsWith(ACCOUNT_KEY_PREFIX) && !SKIP_KEYS.has(k)) keys.push(k);
   }
   return keys.sort();
 }
@@ -58,7 +59,10 @@ export function createBackup(includeSecrets: boolean, overrides: Record<string, 
     const value = window.localStorage.getItem(key);
     if (value !== null) data[key] = value;
   }
-  Object.assign(data, overrides);
+  for (const [key, value] of Object.entries(overrides)) {
+    if (!includeSecrets && isSecretKey(key)) continue;
+    data[key] = value;
+  }
   return {
     format: FORMAT,
     version: VERSION,

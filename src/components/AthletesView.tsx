@@ -180,6 +180,11 @@ export const AthletesView: React.FC<AthletesViewProps> = ({
                   <span className="text-lg font-bold truncate">
                     {n}
                     {a.isDefault && <span className="ml-2 text-xs font-medium text-ink-faint">ty</span>}
+                    {a.shared && (
+                      <span className="ml-2 text-xs font-medium text-ink-faint">
+                        {a.shared === 'edit' ? 'udostępnił Ci dane · możesz układać plan' : 'udostępnił Ci dane · tylko podgląd'}
+                      </span>
+                    )}
                   </span>
                   <span className="text-sm text-ink-muted truncate">{a.planTitle || 'Brak planu'}</span>
                 </div>
@@ -221,7 +226,7 @@ export const AthletesView: React.FC<AthletesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onDelete(a)}
-                    aria-label={`Usuń zawodnika ${n}`}
+                    aria-label={a.shared ? `Przestań prowadzić zawodnika ${n}` : `Usuń zawodnika ${n}`}
                     className="btn-vl !px-3 text-red-700 ml-auto"
                   >
                     <Trash2 className="w-4 h-4" />

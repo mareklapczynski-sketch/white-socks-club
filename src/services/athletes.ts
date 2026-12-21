@@ -14,10 +14,48 @@ export interface AthleteEntry {
   /** Imię zapisane przy dodaniu; aktualne imię jest w profilu zawodnika. */
   name: string;
   createdAt: string;
+  /** Zawodnik, który udostępnił dane zalogowanemu trenerowi (dane na jego koncie, nie w przeglądarce). */
+  shared?: 'view' | 'edit';
 }
 
-export function scopedKey(base: string, athleteId: string = getActiveAthleteId()): string {
+/** Zawodnicy udostępnieni zalogowanemu trenerowi — ustawiane po pobraniu z konta. */
+let sharedEntries: AthleteEntry[] = [];
+
+export function setSharedAthletes(list: AthleteEntry[]): void {
+  sharedEntries = list;
+}
+
+export function sharedRole(id: string): 'view' | 'edit' | undefined {
+  return sharedEntries.find((a) => a.id === id)?.shared;
+}
+
+/**
+ * Po zalogowaniu ustawienia zawodnika domyślnego (klucz Intervals.icu, Strava, priorytet źródeł)
+ * są trzymane w osobnej przestrzeni `velolab.acct.<uid>.…` — kopii tego, co jest na koncie.
+ * Dzięki temu nie mieszają się z ustawieniami zapisanymi w przeglądarce bez logowania
+ * i można je usunąć przy wylogowaniu, nie ruszając danych przeglądarki.
+ */
+let accountNamespace: string | null = null;
+
+export function setAccountNamespace(uid: string | null): void {
+  accountNamespace = uid;
+}
+
+export const ACCOUNT_KEY_PREFIX = 'velolab.acct.';
+
+export function accountKey(uid: string, base: string): string {
+  return `${ACCOUNT_KEY_PREFIX}${uid}.${base}`;
+}
+
+/** Klucz danych zapisanych w tej przeglądarce (bez logowania) — niezależnie od zalogowanego konta. */
+export function browserKey(base: string, athleteId: string = getActiveAthleteId()): string {
   return athleteId === DEFAULT_ATHLETE_ID ? `velolab.${base}` : `velolab.ath.${athleteId}.${base}`;
+}
+
+/** Klucz ustawień bieżącego zawodnika: po zalogowaniu (zawodnik domyślny) — kopia z konta. */
+export function scopedKey(base: string, athleteId: string = getActiveAthleteId()): string {
+  if (athleteId === DEFAULT_ATHLETE_ID && accountNamespace) return accountKey(accountNamespace, base);
+  return browserKey(base, athleteId);
 }
 
 export function listAthleteEntries(): AthleteEntry[] {
@@ -32,11 +70,11 @@ export function listAthleteEntries(): AthleteEntry[] {
   if (!list.some((a) => a.id === DEFAULT_ATHLETE_ID)) {
     list.unshift({ id: DEFAULT_ATHLETE_ID, name: 'Ja', createdAt: '' });
   }
-  return list;
+  return [...list, ...sharedEntries.filter((e) => !list.some((a) => a.id === e.id))];
 }
 
 function writeRegistry(list: AthleteEntry[]) {
-  window.localStorage.setItem(REGISTRY_KEY, JSON.stringify(list));
+  window.localStorage.setItem(REGISTRY_KEY, JSON.stringify(list.filter((a) => !a.shared)));
 }
 
 export function getActiveAthleteId(): string {

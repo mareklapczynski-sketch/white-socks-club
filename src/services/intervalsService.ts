@@ -1,3 +1,4 @@
+import { privateChanged } from './accountPrivate';
 import { scopedKey } from './athletes';
 import {
   CalendarWorkoutEvent,
@@ -36,7 +37,7 @@ export interface IntervalsCredentials {
   athleteId: string;
 }
 
-/** Klucz API jest przechowywany wyłącznie w tej przeglądarce (localStorage). */
+/** Klucz API: w tej przeglądarce, a po zalogowaniu także na koncie (users/{uid}/private/integrations). */
 export function getIntervalsCredentials(): IntervalsCredentials | null {
   try {
     const raw = window.localStorage.getItem(credentialsKey());
@@ -55,6 +56,7 @@ export function saveIntervalsCredentials(creds: IntervalsCredentials): void {
       credentialsKey(),
       JSON.stringify({ apiKey: creds.apiKey.trim(), athleteId: creds.athleteId.trim() || '0' })
     );
+    privateChanged('intervalsCredentials');
   } catch {
     // localStorage niedostępny (np. tryb prywatny) – ignorujemy
   }
@@ -63,6 +65,7 @@ export function saveIntervalsCredentials(creds: IntervalsCredentials): void {
 export function clearIntervalsCredentials(): void {
   try {
     window.localStorage.removeItem(credentialsKey());
+    privateChanged('intervalsCredentials');
   } catch {
     // ignore
   }

@@ -3,6 +3,7 @@ import { CloudUpload, LogOut } from 'lucide-react';
 import { isVerified, logOut, useAccount } from '../services/account';
 import { accountHasProfile } from '../services/cloudBackend';
 import { copyLocalDataToAccount, hasLocalDefaultData, setCloudAccount } from '../services/firestoreStore';
+import { copyBrowserPrivateToAccount, pullAccountPrivate, stopAccountPrivate } from '../services/accountPrivate';
 
 type Phase =
   | { kind: 'checking' }
@@ -34,6 +35,7 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
     if (!ready) return;
     let cancelled = false;
     setCloudAccount(null);
+    stopAccountPrivate();
     if (!cloudUid) {
       setPhase({ kind: 'ready', mode: 'local' });
       return;
@@ -44,10 +46,13 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
         if (cancelled) return;
         if (!has && hasLocalDefaultData()) {
           setPhase({ kind: 'offer' });
-        } else {
+          return;
+        }
+        return pullAccountPrivate(cloudUid).then(() => {
+          if (cancelled) return;
           setCloudAccount(cloudUid);
           setPhase({ kind: 'ready', mode: cloudUid });
-        }
+        });
       })
       .catch(() => {
         if (!cancelled) setPhase({ kind: 'error', text: 'Nie udało się połączyć z kontem. Sprawdź internet i spróbuj ponownie.' });
@@ -70,6 +75,8 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
       setPhase({ kind: 'copying' });
       try {
         await copyLocalDataToAccount(cloudUid);
+        await copyBrowserPrivateToAccount(cloudUid);
+        await pullAccountPrivate(cloudUid);
         setCloudAccount(cloudUid);
         setPhase({ kind: 'ready', mode: cloudUid });
       } catch (err) {
@@ -94,7 +101,7 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
           <ul className="text-sm text-ink-secondary list-disc pl-5 space-y-1">
             <li>Dane zostaną skopiowane na konto i będą dostępne na każdym urządzeniu po zalogowaniu.</li>
             <li>Nic nie zostanie usunięte z tej przeglądarki — po wylogowaniu zobaczysz je jak dotąd.</li>
-            <li>Pozostali zawodnicy i połączenia z Intervals.icu i Stravą zostają na razie w przeglądarce.</li>
+            <li>Połączenia z Intervals.icu i Stravą też trafią na konto. Pozostali zawodnicy zostają w tej przeglądarce.</li>
           </ul>
           {phase.kind === 'error' && (
             <p role="alert" className="text-sm text-red-600">
@@ -115,8 +122,9 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
             <button
               type="button"
               className="btn-vl"
-              onClick={() => {
+              onClick={async () => {
                 if (!cloudUid) return;
+                await pullAccountPrivate(cloudUid);
                 setCloudAccount(cloudUid);
                 setPhase({ kind: 'ready', mode: cloudUid });
               }}

@@ -6,7 +6,20 @@ import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, getDocs, collection, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import {
+  collection,
+  collectionGroup,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 
@@ -222,6 +235,49 @@ describe('trener i udostępnianie', () => {
         updatedAt: serverTimestamp(),
       })
     );
+  });
+
+  it('udostępnienie z imieniem i e-mailem zawodnika', async () => {
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'users/alice/shares/coach'), {
+        ownerId: ALICE,
+        coachUid: COACH,
+        coachEmail: 'Trener Jan',
+        role: 'edit',
+        athleteName: 'Alicja',
+        athleteEmail: 'alice@example.com',
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'users/alice/shares/coach'), {
+        ownerId: ALICE,
+        coachUid: COACH,
+        coachEmail: '',
+        role: 'edit',
+        isAdmin: true,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it('trener znajduje swoich zawodników, ale nie cudze udostępnienia', async () => {
+    await seed('users/alice/shares/coach', { ownerId: ALICE, coachUid: COACH, coachEmail: '', role: 'view', athleteName: 'Alicja' });
+    await seed('users/bob/shares/other', { ownerId: BOB, coachUid: 'other', coachEmail: '', role: 'view' });
+    const mine = await assertSucceeds(
+      getDocs(query(collectionGroup(verified(COACH), 'shares'), where('coachUid', '==', COACH)))
+    );
+    if (mine.size !== 1 || mine.docs[0].ref.parent.parent?.id !== ALICE) throw new Error('zła lista zawodników');
+    await assertFails(getDocs(collectionGroup(verified(COACH), 'shares')));
+    await assertFails(getDocs(query(collectionGroup(verified(COACH), 'shares'), where('coachUid', '==', 'other'))));
+  });
+
+  it('ustawienia na koncie (private) — właściciel zapisuje, inni nie', async () => {
+    const settings = { ownerId: ALICE, values: { sourcePriority: ['strava', 'intervals'] }, updatedAt: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(verified(ALICE), 'users/alice/private/settings'), settings));
+    await assertFails(setDoc(doc(verified(BOB), 'users/alice/private/settings'), settings));
+    await seed('users/alice/shares/coach', { ownerId: ALICE, coachUid: COACH, coachEmail: '', role: 'edit' });
+    await assertFails(getDoc(doc(verified(COACH), 'users/alice/private/settings')));
   });
 
   it('trener może zrezygnować (usunąć swój wpis)', async () => {

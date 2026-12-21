@@ -71,14 +71,14 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [x] Bramka `src/components/AccountGate.tsx`: logowanie i wylogowanie uruchamiają aplikację od nowa z właściwymi danymi.
 - [x] Zapis tylko zmienionych dokumentów (oszczędność limitu darmowego planu), pamięć offline Firestore.
 - [x] Sprawdzone na emulatorach (`VITE_USE_EMULATORS=1`): rejestracja → potwierdzenie → przeniesienie → zmiana statusu → wylogowanie → ponowne logowanie.
-- [ ] Klucze Intervals.icu i Stravy oraz ustawienia źródeł na koncie (`private/…`) — razem z etapem 8.
+- [x] Klucze Intervals.icu i Stravy oraz ustawienia źródeł na koncie (`private/…`) — razem z etapem 8.
 - [x] Reguły wgrane do Firebase (`npx firebase deploy --only firestore:rules`, 2026-12-21); odczyt bez logowania odrzucany.
 
 ### Etap 5 — Konta: funkcje (wygląd ekranów osobno)
 - [x] Rejestracja: e-mail + hasło lub Google (karta „Konto” w Profilu).
 - [ ] Zgoda na przetwarzanie danych o zdrowiu — razem z polityką prywatności (etap 9).
 - [x] Logowanie, wylogowanie, reset hasła, weryfikacja e-maila.
-- [ ] Ustawienia konta: zmiana hasła, eksport wszystkich danych, usunięcie konta razem z danymi — po etapie 4 (dane muszą być już w bazie).
+- [x] Ustawienia konta: zmiana hasła, eksport wszystkich danych, usunięcie konta razem z danymi — po etapie 4 (dane muszą być już w bazie).
 
 ### Etap 6 — Przeniesienie obecnych danych
 - [x] Przy pierwszym logowaniu: wykrycie danych lokalnych (zawodnik domyślny).
@@ -92,11 +92,11 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [ ] **Wniosek do Stravy o zwiększenie limitu sportowców** (nowa aplikacja API pozwala połączyć tylko 1 osobę; rozpatrzenie: dni–tygodnie). Do tego czasu znajomi korzystają z obecnego trybu z własną aplikacją API.
 
 ### Etap 8 — Intervals.icu
-- [ ] Połączenie bez zmian (bezpośrednio z przeglądarki); miejsce przechowywania klucza API według decyzji C3.
+- [x] Połączenie bez zmian (bezpośrednio z przeglądarki); miejsce przechowywania klucza API według decyzji C3.
 
 ### Etap 9 — RODO i porządki
 - [ ] Krótka polityka prywatności: co zbieramy, po co, gdzie (UE), jak usunąć.
-- [ ] Usunięcie konta kasuje wszystkie dane użytkownika z bazy.
+- [x] Usunięcie konta kasuje wszystkie dane użytkownika z bazy.
 - [ ] Opcjonalnie później: App Check (ochrona przed botami i nadużyciem bazy spoza aplikacji).
 
 ### Etap 10 — Testy i wdrożenie
@@ -119,3 +119,10 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 ---
 
 **Start prac:** po wykonaniu A1–A4 i odpowiedziach na C1–C4 → etapy 1–3 (połączenie, model danych, reguły z testami).
+
+## Udostępnianie trenerowi (C1)
+
+- [x] Zawodnik dodaje trenera po jego identyfikatorze (Profil → „Współpraca z trenerem”), rola: podgląd albo podgląd i układanie planu.
+- [x] Trener widzi udostępnionych zawodników w przełączniku; z rolą „edit” zmienia plan i kalendarz, nigdy nie widzi `private/…`.
+- [x] Zawodnik odbiera dostęp, trener może zrezygnować.
+- [ ] Wgrać reguły i indeks (`firestore.rules`, `firestore.indexes.json`) do projektu white-socks-club.

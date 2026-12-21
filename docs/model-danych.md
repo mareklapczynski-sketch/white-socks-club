@@ -10,9 +10,9 @@ Każdy użytkownik ma własną gałąź `users/{uid}`. Reguły dostępu: `firest
 | `users/{uid}/plans/{id}` | plany treningowe | właściciel, trener | właściciel, trener z rolą `edit` |
 | `users/{uid}/calendarEvents/{id}` | treningi w kalendarzu | właściciel, trener | właściciel, trener z rolą `edit` |
 | `users/{uid}/trexLogs/{id}` | dziennik ćwiczeń TREX | właściciel, trener | właściciel |
-| `users/{uid}/private/settings` | priorytet źródeł, ręczne wybory źródła jazd, planer siłowy, flagi importu | tylko właściciel | właściciel |
-| `users/{uid}/private/integrations` | klucz API Intervals.icu, dane aplikacji i tokeny Stravy, czas ostatniej synchronizacji | tylko właściciel | właściciel |
-| `users/{uid}/shares/{coachUid}` | udostępnienie danych trenerowi (`role`: `view` / `edit`) | właściciel; trener tylko swój wpis | właściciel (trener może tylko usunąć swój wpis) |
+| `users/{uid}/private/settings` | `values`: priorytet źródeł, ręczne wybory źródła jazd, oznaczanie duplikatów | tylko właściciel | właściciel |
+| `users/{uid}/private/integrations` | `values`: klucz API Intervals.icu, dane aplikacji i tokeny Stravy | tylko właściciel | właściciel |
+| `users/{uid}/shares/{coachUid}` | udostępnienie danych trenerowi (`role`: `view` / `edit`, `coachEmail` = podpis, `athleteName`, `athleteEmail`) | właściciel; trener swój wpis (także zapytaniem po `coachUid` w grupie `shares`) | właściciel (trener może tylko usunąć swój wpis) |
 
 ## Wspólne zasady każdego dokumentu
 
@@ -41,3 +41,6 @@ Każdy użytkownik ma własną gałąź `users/{uid}`. Reguły dostępu: `firest
 | `stravaActivities` (pamięć podręczna) | zostaje w przeglądarce |
 | `sidebarCollapsed`, `activeAthlete` | zostają w przeglądarce |
 | `athletes`, `ath.{id}.*` (zawodnicy prowadzeni lokalnie) | przy imporcie: każdy taki zawodnik może dostać własne konto albo zostać pominięty |
+
+Po zalogowaniu kopia `private/…` jest trzymana w przeglądarce pod kluczami `velolab.acct.<uid>.<nazwa>`
+i usuwana przy wylogowaniu. Dane bez logowania (`velolab.<nazwa>`) zostają nietknięte.

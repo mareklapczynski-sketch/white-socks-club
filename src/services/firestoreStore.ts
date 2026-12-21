@@ -15,7 +15,8 @@ import {
   TrainingPlan,
   TrexSessionLog,
 } from '../types/training';
-import { DEFAULT_ATHLETE_ID, scopedKey } from './athletes';
+import { browserKey, DEFAULT_ATHLETE_ID, setAccountNamespace } from './athletes';
+import { accountUidOfShared, isSharedAthleteId } from './sharing';
 import { cloudBackend } from './cloudBackend';
 
 export const LOCAL_USER_ID = DEFAULT_ATHLETE_ID;
@@ -40,7 +41,7 @@ export interface StoreBackend {
 
 /** Treningi to wspólna biblioteka; pozostałe kolekcje są osobne dla każdego zawodnika. */
 function storageKey(key: Collection, uid: string): string {
-  return key === 'workouts' ? PREFIX + key : scopedKey(key, uid);
+  return key === 'workouts' ? PREFIX + key : browserKey(key, uid);
 }
 
 function readJson<T>(key: Collection, fallback: T, uid: string): T {
@@ -111,6 +112,7 @@ let cloudAccountUid: string | null = null;
 /** Ustawia zalogowane konto: jego dane trafiają do chmury zamiast przeglądarki (null = bez konta). */
 export function setCloudAccount(uid: string | null): void {
   cloudAccountUid = uid;
+  setAccountNamespace(uid);
 }
 
 export function isCloudActive(): boolean {
@@ -122,9 +124,12 @@ export function cloudAccountId(): string | null {
   return cloudAccountUid;
 }
 
-/** Zawodnik domyślny po zalogowaniu → konto w chmurze; pozostali → przeglądarka. */
+/** Zawodnik domyślny po zalogowaniu → konto w chmurze; udostępniony → konto zawodnika; pozostali → przeglądarka. */
 function backendFor(uid: string): StoreBackend {
-  return cloudAccountUid && uid === LOCAL_USER_ID ? cloudBackend(cloudAccountUid) : localBackend;
+  if (cloudAccountUid && uid === LOCAL_USER_ID) return cloudBackend(cloudAccountUid);
+  // zawodnik udostępniony trenerowi — dane z konta zawodnika (zgodnie z regułami udostępnienia)
+  if (cloudAccountUid && isSharedAthleteId(uid)) return cloudBackend(accountUidOfShared(uid));
+  return localBackend;
 }
 
 const readList = <T extends { id: string }>(key: ListCollection, uid: string) => backendFor(uid).readList<T>(key, uid);
@@ -239,13 +244,18 @@ export async function fetchUserWorkouts(uid: string): Promise<TrainerWorkout[]> 
   return readList<TrainerWorkout>('workouts', uid);
 }
 
-export async function seedDefaultWorkoutsForUser(uid: string): Promise<TrainerWorkout[]> {
-  const seeded = DEFAULT_TRAINER_WORKOUTS.map((w) => ({
+/** Domyślna baza treningów bez zapisu (np. dla zawodnika udostępnionego trenerowi). */
+export function defaultWorkoutsFor(uid: string): TrainerWorkout[] {
+  return DEFAULT_TRAINER_WORKOUTS.map((w) => ({
     ...w,
     id: sanitizeId(w.id),
     ownerId: uid,
     isCustom: false,
   }));
+}
+
+export async function seedDefaultWorkoutsForUser(uid: string): Promise<TrainerWorkout[]> {
+  const seeded = defaultWorkoutsFor(uid);
   const existing = await readList<TrainerWorkout>('workouts', uid);
   const ids = new Set(seeded.map((w) => w.id));
   await writeAll('workouts', [...seeded, ...existing.filter((w) => !ids.has(w.id))], uid);

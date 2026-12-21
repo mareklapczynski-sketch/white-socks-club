@@ -4,6 +4,11 @@
  */
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  updatePassword,
   GoogleAuthProvider,
   onIdTokenChanged,
   reload,
@@ -16,6 +21,8 @@ import {
 } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { firebaseAuth } from './firebase';
+import { clearAccountCaches, flushAccountPrivate, stopAccountPrivate } from './accountPrivate';
+import { deleteAccountData } from './cloudBackend';
 
 export interface AccountState {
   /** false, dopóki Firebase nie sprawdzi zapamiętanego logowania. */
@@ -80,10 +87,54 @@ export async function sendPasswordReset(email: string): Promise<void> {
 }
 
 export async function logOut(): Promise<void> {
+  await flushAccountPrivate();
+  stopAccountPrivate();
   await signOut(firebaseAuth());
+  // Kopia ustawień konta (klucze Intervals.icu, Strava) nie zostaje w przeglądarce.
+  clearAccountCaches();
+}
+
+export function hasPasswordLogin(user: User | null): boolean {
+  return Boolean(user?.providerData.some((p) => p.providerId === 'password'));
+}
+
+/** Ponowne potwierdzenie tożsamości przed zmianą hasła lub usunięciem konta. */
+async function reauthenticate(currentPassword: string | null): Promise<User> {
+  const user = firebaseAuth().currentUser;
+  if (!user) throw Object.assign(new Error('not signed in'), { code: 'auth/no-current-user' });
+  if (hasPasswordLogin(user)) {
+    if (!currentPassword) throw Object.assign(new Error('missing password'), { code: 'auth/missing-password' });
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email ?? '', currentPassword));
+  } else {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await reauthenticateWithPopup(user, provider);
+  }
+  return user;
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const user = await reauthenticate(currentPassword);
+  await updatePassword(user, newPassword);
+}
+
+/**
+ * Usuwa konto razem ze wszystkimi danymi na nim (profil, plany, kalendarz, treningi, dziennik TREX,
+ * ustawienia, udostępnienia). Dane zapisane w tej przeglądarce bez logowania zostają.
+ */
+export async function deleteAccountWithData(currentPassword: string | null): Promise<void> {
+  const user = await reauthenticate(currentPassword);
+  stopAccountPrivate();
+  await deleteAccountData(user.uid);
+  await deleteUser(user);
+  clearAccountCaches();
 }
 
 const MESSAGES: Record<string, string> = {
+  'auth/requires-recent-login': 'Ze względów bezpieczeństwa zaloguj się ponownie i powtórz.',
+  'auth/user-mismatch': 'Wybrano inne konto Google niż to, na które jesteś zalogowany.',
+  'auth/no-current-user': 'Nie jesteś zalogowany.',
+  'permission-denied': 'Brak uprawnień do tych danych.',
   'auth/invalid-email': 'Ten adres e-mail jest niepoprawny.',
   'auth/missing-email': 'Wpisz adres e-mail.',
   'auth/missing-password': 'Wpisz hasło.',
