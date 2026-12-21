@@ -65,6 +65,7 @@ import {
   isStudio260Imported,
   markStudio260Imported,
 } from './services/studio260Import';
+import { accountDisplayName } from './services/account';
 import {
   addAthleteEntry,
   DEFAULT_ATHLETE_ID,
@@ -255,7 +256,8 @@ export default function App() {
         if (!userProfile) {
           const entryName = listAthleteEntries().find((a) => a.id === signedInUser.uid)?.name;
           const defaultProfile: Omit<AthleteProfile, 'uid'> = {
-            displayName: signedInUser.uid === LOCAL_USER_ID ? 'Kolarz' : entryName || 'Zawodnik',
+            displayName:
+              signedInUser.uid === LOCAL_USER_ID ? (isCloudActive() && accountDisplayName()) || 'Kolarz' : entryName || 'Zawodnik',
             gender: 'mezczyzna',
             heightCm: 178,
             weightKg: 84,
@@ -273,6 +275,10 @@ export default function App() {
           // profilu udostępnionego zawodnika trener nie zapisuje — pokazujemy wartości domyślne
           if (!sharedAthlete) await saveAthleteProfile(signedInUser.uid, defaultProfile, true);
           userProfile = { uid: signedInUser.uid, ...defaultProfile };
+          // nowe konto: zaczynamy od ankiety, z której powstaje pierwszy plan
+          if (!sharedAthlete && signedInUser.uid === LOCAL_USER_ID && isCloudActive()) {
+            setActiveTab('ankieta');
+          }
         }
         setProfile(userProfile);
 

@@ -1,6 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { CloudUpload, LogOut } from 'lucide-react';
-import { isVerified, logOut, useAccount } from '../services/account';
+import {
+  accountErrorMessage,
+  isGuestMode,
+  isVerified,
+  logOut,
+  refreshVerification,
+  registerWithEmail,
+  resendVerification,
+  sendPasswordReset,
+  setGuestMode,
+  signInWithEmail,
+  signInWithGoogle,
+  useAccount,
+} from '../services/account';
+import { WelcomeScreen, WscLogo } from './WelcomeScreen';
 import { accountHasProfile } from '../services/cloudBackend';
 import { copyLocalDataToAccount, hasLocalDefaultData, setCloudAccount } from '../services/firestoreStore';
 import { copyBrowserPrivateToAccount, pullAccountPrivate, stopAccountPrivate } from '../services/accountPrivate';
@@ -30,6 +44,9 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
   const cloudUid = ready && user && isVerified(user) ? user.uid : null;
   const [phase, setPhase] = useState<Phase>({ kind: 'checking' });
   const [attempt, setAttempt] = useState(0);
+  const [guest, setGuest] = useState(isGuestMode);
+  // po wylogowaniu tryb bez konta jest wyłączany — wracamy na ekran powitalny
+  useEffect(() => setGuest(isGuestMode()), [user]);
 
   useEffect(() => {
     if (!ready) return;
@@ -66,7 +83,44 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
   // Aplikacja startuje dopiero, gdy miejsce zapisu jest ustawione dla bieżącego konta
   // (inaczej po zalogowaniu mogłaby na chwilę ruszyć z danymi z niewłaściwego miejsca).
   const stale = phase.kind === 'ready' && phase.mode !== mode;
-  if (!ready || phase.kind === 'checking' || stale) return <Splash text="Wczytuję dane…" />;
+  if (!ready) return <Splash text="Wczytuję dane…" />;
+
+  // Niezalogowany: ekran powitalny (chyba że wybrał korzystanie bez konta).
+  if (!user && !guest) {
+    const friendly = async <T,>(fn: () => Promise<T>) => {
+      try {
+        return await fn();
+      } catch (err) {
+        throw new Error(accountErrorMessage(err));
+      }
+    };
+    return (
+      <WelcomeScreen
+        onGoogle={() => friendly(async () => void (await signInWithGoogle()))}
+        onRegister={({ name, email, password }) =>
+          friendly(async () => void (await registerWithEmail(email, password, name)))
+        }
+        onLogin={({ email, password }) => friendly(async () => void (await signInWithEmail(email, password)))}
+        onForgotPassword={(email) =>
+          friendly(async () => {
+            if (!email) throw Object.assign(new Error(), { code: 'auth/missing-email' });
+            await sendPasswordReset(email);
+            return `Jeśli konto ${email} istnieje, wysłaliśmy na nie link do ustawienia nowego hasła.`;
+          })
+        }
+        onContinueWithoutAccount={() => {
+          setGuestMode(true);
+          setGuest(true);
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
+  }
+
+  // Zalogowany e-mailem, ale adres niepotwierdzony.
+  if (user && !isVerified(user)) return <VerifyEmailScreen email={user.email ?? ''} />;
+
+  if (phase.kind === 'checking' || stale) return <Splash text="Wczytuję dane…" />;
   if (phase.kind === 'copying') return <Splash text="Przenoszę dane na konto…" />;
 
   if (phase.kind === 'offer' || phase.kind === 'error') {
@@ -142,4 +196,92 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
   }
 
   return <>{children(mode)}</>;
+};
+
+/** Prośba o potwierdzenie e-maila po rejestracji (w stylu ekranu powitalnego). */
+const VerifyEmailScreen: React.FC<{ email: string }> = ({ email }) => {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await fn();
+    } catch (err) {
+      setMsg({ tone: 'error', text: accountErrorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-900 text-white font-['Plus_Jakarta_Sans',system-ui,sans-serif]">
+      <header className="border-b border-slate-800">
+        <div className="mx-auto max-w-[1200px] px-6 py-3">
+          <WscLogo className="h-10 w-auto" />
+        </div>
+      </header>
+      <main className="flex-1 flex items-center justify-center px-6 py-16">
+        <section
+          aria-labelledby="verify-title"
+          className="w-full max-w-[460px] rounded-[20px] border border-slate-700 bg-slate-800 p-8 space-y-5 shadow-[0_24px_48px_rgba(2,6,23,0.45)]"
+        >
+          <h1 id="verify-title" className="font-['Bebas_Neue',sans-serif] font-normal text-5xl leading-none tracking-[0.5px]">
+            Potwierdź e-mail
+          </h1>
+          <p className="text-[15px] leading-relaxed text-slate-300">
+            Wysłaliśmy link na <strong className="text-white">{email}</strong>. Kliknij go, a potem wróć tutaj.
+            Sprawdź też folder spam.
+          </p>
+          {msg && (
+            <p
+              role={msg.tone === 'error' ? 'alert' : 'status'}
+              className={`m-0 rounded-lg px-3 py-2 text-[13px] border ${
+                msg.tone === 'error'
+                  ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+              }`}
+            >
+              {msg.text}
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const ok = await refreshVerification();
+                if (!ok) setMsg({ tone: 'error', text: 'Adres nie jest jeszcze potwierdzony.' });
+              })
+            }
+            className="min-h-12 w-full cursor-pointer rounded-xl bg-orange-600 text-[15px] font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+          >
+            Już potwierdziłem
+          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await resendVerification();
+                  setMsg({ tone: 'ok', text: 'Wysłaliśmy link ponownie.' });
+                })
+              }
+              className="min-h-11 flex-1 cursor-pointer rounded-[10px] border border-slate-600 px-4 text-sm font-semibold hover:border-slate-400 disabled:opacity-60"
+            >
+              Wyślij link ponownie
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => run(logOut)}
+              className="min-h-11 flex-1 cursor-pointer rounded-[10px] border border-slate-600 px-4 text-sm font-semibold hover:border-slate-400 disabled:opacity-60"
+            >
+              Wyloguj
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
 };

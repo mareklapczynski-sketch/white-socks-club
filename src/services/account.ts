@@ -9,6 +9,7 @@ import {
   reauthenticateWithCredential,
   reauthenticateWithPopup,
   updatePassword,
+  updateProfile,
   GoogleAuthProvider,
   onIdTokenChanged,
   reload,
@@ -49,8 +50,9 @@ export function useAccount(): AccountState {
 /** Adres, na który wraca link z maila (potwierdzenie, reset hasła). */
 const continueUrl = () => ({ url: `${window.location.origin}/`, handleCodeInApp: false });
 
-export async function registerWithEmail(email: string, password: string): Promise<User> {
+export async function registerWithEmail(email: string, password: string, name?: string): Promise<User> {
   const cred = await createUserWithEmailAndPassword(firebaseAuth(), email.trim(), password);
+  if (name?.trim()) await updateProfile(cred.user, { displayName: name.trim().slice(0, 60) });
   await sendEmailVerification(cred.user, continueUrl());
   return cred.user;
 }
@@ -86,12 +88,35 @@ export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(firebaseAuth(), email.trim(), continueUrl());
 }
 
+/** Tryb bez konta wybrany na ekranie powitalnym (dane tylko w tej przeglądarce). */
+const GUEST_KEY = 'velolab.guestMode';
+export const isGuestMode = () => {
+  try {
+    return window.localStorage.getItem(GUEST_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+export const setGuestMode = (on: boolean) => {
+  try {
+    if (on) window.localStorage.setItem(GUEST_KEY, '1');
+    else window.localStorage.removeItem(GUEST_KEY);
+  } catch {
+    // ignore
+  }
+};
+
+/** Imię podane przy rejestracji (albo z konta Google). */
+export const accountDisplayName = () => firebaseAuth().currentUser?.displayName || '';
+
 export async function logOut(): Promise<void> {
   await flushAccountPrivate();
   stopAccountPrivate();
   await signOut(firebaseAuth());
   // Kopia ustawień konta (klucze Intervals.icu, Strava) nie zostaje w przeglądarce.
   clearAccountCaches();
+  // po wylogowaniu wracamy na ekran powitalny
+  setGuestMode(false);
 }
 
 export function hasPasswordLogin(user: User | null): boolean {

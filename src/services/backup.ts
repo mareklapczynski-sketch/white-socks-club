@@ -10,7 +10,7 @@ const FORMAT = 'white-socks-club-backup';
 const VERSION = 1;
 
 /** Wpisy, które nie są danymi użytkownika i nie powinny być przenoszone. */
-const SKIP_KEYS = new Set(['velolab.stravaPendingState']);
+const SKIP_KEYS = new Set(['velolab.stravaPendingState', 'velolab.guestMode']);
 
 /** Końcówki kluczy z sekretami integracji (klucz API Intervals.icu, aplikacja i tokeny Stravy). */
 const SECRET_BASES = ['intervalsCredentials', 'stravaApp', 'stravaTokens'];
