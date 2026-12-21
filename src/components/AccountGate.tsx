@@ -58,7 +58,14 @@ export const AccountGate: React.FC<{ children: (mode: string) => React.ReactNode
       return;
     }
     setPhase({ kind: 'checking' });
+    // Po potwierdzeniu e-maila w innej karcie zapisany token nie ma jeszcze tej informacji
+    // i baza odmawia dostępu — wtedy odświeżamy token i próbujemy jeszcze raz.
     accountHasProfile(cloudUid)
+      .catch(async (err) => {
+        if ((err as { code?: string })?.code !== 'permission-denied') throw err;
+        await refreshVerification();
+        return accountHasProfile(cloudUid);
+      })
       .then((has) => {
         if (cancelled) return;
         if (!has && hasLocalDefaultData()) {

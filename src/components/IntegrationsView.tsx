@@ -88,7 +88,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = (p) => {
         <h1 className="sr-only lg:not-sr-only m-0 font-display text-[32px] font-bold tracking-[-0.02em]">Integracje</h1>
         <p className="m-0 text-sm text-ink-muted max-w-2xl">
           Połączenia zawodnika <strong className="text-ink">{p.athleteName}</strong>. Każdy zawodnik ma własne konta i klucze,
-          zapisane tylko w tej przeglądarce.
+          zapisane na koncie albo, bez konta, w tej przeglądarce.
         </p>
       </header>
 
@@ -232,7 +232,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = (p) => {
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-ink-faint max-w-md">
-                    Dane aplikacji i tokeny zostają w tej przeglądarce, osobno dla każdego zawodnika. White Socks Club tylko odczytuje aktywności.
+                    Dane aplikacji i tokeny są zapisane na Twoim koncie (bez konta — w tej przeglądarce), osobno dla każdego zawodnika. White Socks Club tylko odczytuje aktywności.
                   </span>
                   <button type="submit" className="btn-vl-primary w-full sm:w-auto">
                     Zaloguj przez Stravę

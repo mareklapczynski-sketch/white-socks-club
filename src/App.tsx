@@ -1114,9 +1114,9 @@ export default function App() {
               activities: strava.activities.length,
             }}
             syncingStrava={syncingStrava}
-            onStravaConnect={(creds) => {
+            onStravaConnect={async (creds) => {
               saveStravaApp(creds);
-              const res = startStravaLogin();
+              const res = await startStravaLogin();
               if (!res.ok) showToast('err', res.error || 'Nie udało się otworzyć logowania Stravy.');
             }}
             onStravaSync={() => handleStravaSync(false)}

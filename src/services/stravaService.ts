@@ -5,7 +5,7 @@
  * Dane (aplikacja, tokeny, pobrane aktywności) są zapisywane osobno dla każdego zawodnika.
  */
 import { getActiveAthleteId, scopedKey } from './athletes';
-import { privateChanged } from './accountPrivate';
+import { flushAccountPrivate, privateChanged } from './accountPrivate';
 
 const STRAVA_AUTH = 'https://www.strava.com/oauth/authorize';
 const STRAVA_TOKEN = 'https://www.strava.com/oauth/token';
@@ -13,6 +13,8 @@ const STRAVA_DEAUTH = 'https://www.strava.com/oauth/deauthorize';
 const STRAVA_API = 'https://www.strava.com/api/v3';
 const STATE_PREFIX = 'vl-strava';
 const PENDING_STATE_KEY = 'velolab.stravaPendingState';
+/** Kopia danych aplikacji na czas logowania – na wypadek, gdyby nie zdążyły trafić na konto. */
+const PENDING_APP_KEY = 'velolab.stravaPendingApp';
 
 export interface StravaAppCredentials {
   clientId: string;
@@ -71,17 +73,23 @@ export function stravaRedirectUri() {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
-/** Przekierowuje do Stravy po zgodę na odczyt aktywności. */
-export function startStravaLogin(): { ok: boolean; error?: string } {
+/**
+ * Przekierowuje do Stravy po zgodę na odczyt aktywności.
+ * Najpierw zapisuje na koncie dane aplikacji (zapis normalnie czeka 0,6 s, a przekierowanie
+ * by go przerwało), a ich kopię odkłada w sessionStorage na czas logowania.
+ */
+export async function startStravaLogin(): Promise<{ ok: boolean; error?: string }> {
   const app = getStravaApp();
   if (!app?.clientId || !app.clientSecret) return { ok: false, error: 'Wpisz Client ID i Client Secret aplikacji Strava.' };
   const nonce = Math.random().toString(36).slice(2, 10);
   const state = `${STATE_PREFIX}.${getActiveAthleteId()}.${nonce}`;
   try {
     window.sessionStorage.setItem(PENDING_STATE_KEY, state);
+    window.sessionStorage.setItem(PENDING_APP_KEY, JSON.stringify(app));
   } catch {
     // sessionStorage niedostępny – weryfikacja state będzie niemożliwa
   }
+  await flushAccountPrivate();
   const url = new URL(STRAVA_AUTH);
   url.searchParams.set('client_id', app.clientId);
   url.searchParams.set('redirect_uri', stravaRedirectUri());
@@ -134,12 +142,18 @@ export async function completeStravaLoginFromUrl(): Promise<
   window.history.replaceState(null, '', stravaRedirectUri());
 
   let expected: string | null = null;
+  let pendingApp: StravaAppCredentials | null = null;
   try {
     expected = window.sessionStorage.getItem(PENDING_STATE_KEY);
+    const rawApp = window.sessionStorage.getItem(PENDING_APP_KEY);
+    pendingApp = rawApp ? (JSON.parse(rawApp) as StravaAppCredentials) : null;
     window.sessionStorage.removeItem(PENDING_STATE_KEY);
+    window.sessionStorage.removeItem(PENDING_APP_KEY);
   } catch {
     expected = null;
   }
+  // dane aplikacji mogły nie zdążyć trafić na konto przed przekierowaniem – przywracamy je
+  if (pendingApp?.clientId && !getStravaApp(athleteId)?.clientId) write('stravaApp', pendingApp, athleteId);
   if (expected !== state) return { handled: true, athleteId, error: 'Logowanie do Stravy wygasło. Spróbuj ponownie.' };
   if (denied || !code) return { handled: true, athleteId, error: 'Nie udzielono zgody w Stravie.' };
   if (!scope.includes('activity:read')) {
