@@ -81,7 +81,8 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [ ] Ustawienia konta: zmiana hasła, eksport wszystkich danych, usunięcie konta razem z danymi — po etapie 4 (dane muszą być już w bazie).
 
 ### Etap 6 — Przeniesienie obecnych danych
-- [x] Przy pierwszym logowaniu: wykrycie danych lokalnych (zawodnik domyślny). Wskazanie pliku kopii — do zrobienia.
+- [x] Przy pierwszym logowaniu: wykrycie danych lokalnych (zawodnik domyślny).
+- [x] Plik kopii wczytany po zalogowaniu trafia na konto (dopisanie, bez usuwania); eksport u zalogowanego zawiera dane z konta.
 - [x] Przeniesienie na konto po potwierdzeniu (ekran „Przenieść dane na konto?”); alternatywa: puste konto.
 - [x] Nic nie jest kasowane — dane lokalne zostają (sprawdzone).
 

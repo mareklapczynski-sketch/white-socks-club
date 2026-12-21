@@ -48,13 +48,17 @@ export function countLocalEntries(): number {
   return appKeys().length;
 }
 
-export function createBackup(includeSecrets: boolean): BackupFile {
+/**
+ * @param overrides wpisy zastępujące dane z przeglądarki (np. dane z konta zalogowanego użytkownika).
+ */
+export function createBackup(includeSecrets: boolean, overrides: Record<string, string> = {}): BackupFile {
   const data: Record<string, string> = {};
   for (const key of appKeys()) {
     if (!includeSecrets && isSecretKey(key)) continue;
     const value = window.localStorage.getItem(key);
     if (value !== null) data[key] = value;
   }
+  Object.assign(data, overrides);
   return {
     format: FORMAT,
     version: VERSION,
@@ -66,8 +70,8 @@ export function createBackup(includeSecrets: boolean): BackupFile {
 }
 
 /** Pobiera kopię jako plik JSON. */
-export function downloadBackup(includeSecrets: boolean) {
-  const backup = createBackup(includeSecrets);
+export function downloadBackup(includeSecrets: boolean, overrides: Record<string, string> = {}) {
+  const backup = createBackup(includeSecrets, overrides);
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

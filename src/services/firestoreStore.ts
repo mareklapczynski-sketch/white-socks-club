@@ -117,6 +117,11 @@ export function isCloudActive(): boolean {
   return cloudAccountUid !== null;
 }
 
+/** uid zalogowanego konta, na którym zapisują się dane (null = bez konta). */
+export function cloudAccountId(): string | null {
+  return cloudAccountUid;
+}
+
 /** Zawodnik domyślny po zalogowaniu → konto w chmurze; pozostali → przeglądarka. */
 function backendFor(uid: string): StoreBackend {
   return cloudAccountUid && uid === LOCAL_USER_ID ? cloudBackend(cloudAccountUid) : localBackend;
@@ -448,8 +453,16 @@ export interface CopySummary {
   healthLogs: number;
 }
 
+/** Łączy listy po id: wpisy z `incoming` zastępują te o tym samym id, pozostałe zostają. */
+function mergeById<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
+  const byId = new Map(existing.map((x) => [x.id, x]));
+  for (const item of incoming) byId.set(item.id, item);
+  return [...byId.values()];
+}
+
 /**
- * Kopiuje dane zawodnika domyślnego z przeglądarki na konto. Niczego nie usuwa z przeglądarki.
+ * Dopisuje dane zawodnika domyślnego z przeglądarki do konta. Niczego nie usuwa —
+ * ani z przeglądarki, ani z konta: wpisy o tym samym id są nadpisywane, pozostałe zostają.
  * Profil zapisuje się na końcu — dopiero on oznacza, że konto ma dane (przerwane kopiowanie można powtórzyć).
  */
 export async function copyLocalDataToAccount(accountUid: string): Promise<CopySummary> {
@@ -472,11 +485,11 @@ export async function copyLocalDataToAccount(accountUid: string): Promise<CopySu
     .filter((h) => /^\d{4}-\d{2}-\d{2}$/.test(h.date))
     .map((h) => ({ ...h, id: h.date, ownerId: uid }));
 
-  await cloud.writeAll('plans', plans, uid);
-  await cloud.writeAll('calendarEvents', events, uid);
-  await cloud.writeAll('workouts', workouts, uid);
-  await cloud.writeAll('trexLogs', trexLogs, uid);
-  await cloud.writeAll('healthLogs', healthLogs, uid);
+  await cloud.writeAll('plans', mergeById(await cloud.readList<TrainingPlan>('plans', uid), plans), uid);
+  await cloud.writeAll('calendarEvents', mergeById(await cloud.readList<CalendarWorkoutEvent>('calendarEvents', uid), events), uid);
+  await cloud.writeAll('workouts', mergeById(await cloud.readList<TrainerWorkout>('workouts', uid), workouts), uid);
+  await cloud.writeAll('trexLogs', mergeById(await cloud.readList<TrexSessionLog>('trexLogs', uid), trexLogs), uid);
+  await cloud.writeAll('healthLogs', mergeById(await cloud.readList<GarminDailyHealth>('healthLogs', uid), healthLogs), uid);
 
   const profile = await local.readProfile(uid);
   if (profile) {
@@ -491,4 +504,21 @@ export async function copyLocalDataToAccount(accountUid: string): Promise<CopySu
     trexLogs: trexLogs.length,
     healthLogs: healthLogs.length,
   };
+}
+
+/**
+ * Dane zawodnika domyślnego z konta w postaci wpisów kopii (`velolab.*`),
+ * żeby plik kopii zalogowanego użytkownika zawierał dane z konta, a nie z przeglądarki.
+ */
+export async function accountDataAsBackupEntries(accountUid: string): Promise<Record<string, string>> {
+  const uid = LOCAL_USER_ID;
+  const cloud = cloudBackend(accountUid);
+  const out: Record<string, string> = {};
+  const profile = await cloud.readProfile(uid);
+  if (profile) out[storageKey('profile', uid)] = JSON.stringify(profile);
+  const keys: ListCollection[] = ['calendarEvents', 'plans', 'workouts', 'trexLogs', 'healthLogs'];
+  for (const key of keys) {
+    out[storageKey(key, uid)] = JSON.stringify(await cloud.readList(key, uid));
+  }
+  return out;
 }

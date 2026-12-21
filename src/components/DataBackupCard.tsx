@@ -9,6 +9,7 @@ import {
   restoreBackup,
   summarizeBackup,
 } from '../services/backup';
+import { accountDataAsBackupEntries, cloudAccountId, copyLocalDataToAccount } from '../services/firestoreStore';
 
 const fmtDateTime = (iso: string) => {
   const d = new Date(iso);
@@ -23,13 +24,19 @@ export const DataBackupCard: React.FC = () => {
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
   const [busy, setBusy] = useState(false);
+  const accountUid = cloudAccountId();
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    setBusy(true);
     try {
-      const n = downloadBackup(includeSecrets);
+      // Zalogowany: dane zawodnika domyślnego bierzemy z konta, nie z przeglądarki.
+      const overrides = accountUid ? await accountDataAsBackupEntries(accountUid) : {};
+      const n = downloadBackup(includeSecrets, overrides);
       setMessage({ tone: 'ok', text: `Pobrano plik kopii (${n} wpisów).` });
     } catch {
       setMessage({ tone: 'error', text: 'Nie udało się przygotować pliku kopii.' });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -49,17 +56,32 @@ export const DataBackupCard: React.FC = () => {
   const summary = pending ? summarizeBackup(pending) : null;
   const localEntries = pending ? countLocalEntries() : 0;
 
-  const confirmImport = () => {
+  const confirmImport = async () => {
     if (!pending) return;
     setBusy(true);
     try {
       restoreBackup(pending);
-      window.location.reload();
     } catch {
       setBusy(false);
       setPending(null);
       setMessage({ tone: 'error', text: 'Nie udało się zapisać danych w przeglądarce (brak miejsca?).' });
+      return;
     }
+    if (accountUid) {
+      try {
+        await copyLocalDataToAccount(accountUid);
+      } catch (err) {
+        console.error('Backup to account failed:', err);
+        setBusy(false);
+        setPending(null);
+        setMessage({
+          tone: 'error',
+          text: 'Kopia jest wczytana do przeglądarki, ale nie udało się zapisać jej na koncie. Sprawdź internet i wczytaj plik ponownie.',
+        });
+        return;
+      }
+    }
+    window.location.reload();
   };
 
   return (
@@ -69,9 +91,9 @@ export const DataBackupCard: React.FC = () => {
           Kopia danych
         </h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          Dane aplikacji są zapisane tylko w tej przeglądarce, osobno dla każdego adresu strony. Żeby przenieść
-          zawodników, plany, kalendarz i dziennik na nowy adres lub inne urządzenie, pobierz plik tutaj i wczytaj
-          go tam.
+          {accountUid
+            ? 'Jesteś zalogowany: kopia zawiera Twoje dane z konta oraz zawodników i połączenia zapisane w tej przeglądarce. Wczytany plik dopisze dane do konta — nic nie zostanie usunięte.'
+            : 'Dane aplikacji są zapisane tylko w tej przeglądarce, osobno dla każdego adresu strony. Żeby przenieść zawodników, plany, kalendarz i dziennik na nowy adres lub inne urządzenie, pobierz plik tutaj i wczytaj go tam.'}
         </p>
       </div>
 
@@ -91,11 +113,11 @@ export const DataBackupCard: React.FC = () => {
       </label>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={handleExport} className="btn-vl-primary">
+        <button type="button" onClick={() => void handleExport()} className="btn-vl-primary" disabled={busy}>
           <Download className="w-4 h-4" aria-hidden="true" />
           Pobierz kopię
         </button>
-        <button type="button" onClick={() => fileRef.current?.click()} className="btn-vl">
+        <button type="button" onClick={() => fileRef.current?.click()} className="btn-vl" disabled={busy}>
           <Upload className="w-4 h-4" aria-hidden="true" />
           Wczytaj kopię…
         </button>
@@ -121,7 +143,11 @@ export const DataBackupCard: React.FC = () => {
       <ConfirmationModal
         open={Boolean(pending)}
         title="Wczytać kopię danych?"
-        description="Dane z pliku zastąpią w tej przeglądarce dane o tych samych nazwach (np. kalendarz i profil). Wpisy, których nie ma w pliku, zostaną bez zmian. Po wczytaniu strona się odświeży."
+        description={
+          accountUid
+            ? 'Profil, plany, kalendarz, treningi i dziennik z pliku zostaną dopisane do Twojego konta: wpisy o tym samym identyfikatorze zostaną zaktualizowane, a pozostałe dane na koncie zostaną bez zmian. Zawodnicy i połączenia z pliku trafią do tej przeglądarki. Po wczytaniu strona się odświeży.'
+            : 'Dane z pliku zastąpią w tej przeglądarce dane o tych samych nazwach (np. kalendarz i profil). Wpisy, których nie ma w pliku, zostaną bez zmian. Po wczytaniu strona się odświeży.'
+        }
         details={
           summary
             ? [
@@ -130,15 +156,17 @@ export const DataBackupCard: React.FC = () => {
                 summary.includesSecrets
                   ? 'Zawiera połączenia z Intervals.icu i Stravą.'
                   : 'Bez połączeń z Intervals.icu i Stravą — połączysz je ponownie w Integracjach.',
-                localEntries > 0
+                accountUid
+                  ? 'Konto: dane z pliku zostaną dopisane, nic nie zostanie usunięte.'
+                  : localEntries > 0
                   ? `W tej przeglądarce są już dane (${localEntries} wpisów). Jeśli chcesz je zachować, anuluj i najpierw pobierz ich kopię.`
                   : 'Ta przeglądarka nie ma jeszcze danych aplikacji.',
               ]
             : undefined
         }
-        confirmLabel="Wczytaj kopię"
+        confirmLabel={accountUid ? 'Wczytaj na konto' : 'Wczytaj kopię'}
         busy={busy}
-        onConfirm={confirmImport}
+        onConfirm={() => void confirmImport()}
         onCancel={() => setPending(null)}
       />
     </section>
