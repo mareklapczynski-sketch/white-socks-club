@@ -1,0 +1,9 @@
+# Wdrożenie: npx wrangler deploy --config workers/device-proxy/wrangler.toml
+name = "wsc-device-proxy"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "whitesocksclub.pl/api/hammerhead/*", zone_name = "whitesocksclub.pl" },
+]

@@ -72,6 +72,8 @@
   /* Źródła danych */
   --color-source-intervals: #2563eb;
   --color-source-strava: #fc4c02;
+  --color-source-wahoo: #1d4ed8;
+  --color-source-hammerhead: #111827;
   --color-source-garmin: #007cc3;
   /* Wykres formy */
   --color-chart-ctl: #2563eb;

@@ -6,17 +6,20 @@
  */
 import type { IntervalsActivity } from '../types/training';
 import type { StravaActivity } from './stravaService';
+import type { DeviceActivity } from './deviceCommon';
 import { scopedKey } from './athletes';
 import { privateChanged } from './accountPrivate';
 
-export type RideSource = 'intervals' | 'strava';
+export type RideSource = 'intervals' | 'strava' | 'wahoo' | 'hammerhead';
 
 export const SOURCE_LABELS: Record<RideSource, string> = {
   intervals: 'Intervals.icu',
   strava: 'Strava',
+  wahoo: 'Wahoo',
+  hammerhead: 'Hammerhead Karoo',
 };
 
-export const DEFAULT_PRIORITY: RideSource[] = ['intervals', 'strava'];
+export const DEFAULT_PRIORITY: RideSource[] = ['intervals', 'strava', 'wahoo', 'hammerhead'];
 
 /** Rodzaj aktywności — duplikaty szukamy tylko w obrębie tego samego rodzaju. */
 export type SportKind = 'ride' | 'strength' | 'other';
@@ -34,6 +37,8 @@ export interface RideRecord {
   load?: number;
   np?: number;
   avgHr?: number;
+  /** false, gdy źródło nie podaje dokładnej godziny startu (Hammerhead) – wtedy jej nie porównujemy. */
+  startExact?: boolean;
 }
 
 export interface MergedRide {
@@ -172,6 +177,25 @@ export function fromStrava(list: StravaActivity[]): RideRecord[] {
     }));
 }
 
+export function fromDevice(list: DeviceActivity[], source: 'wahoo' | 'hammerhead'): RideRecord[] {
+  return list
+    .filter((a) => a.startLocal)
+    .map((a) => ({
+      source,
+      id: a.id,
+      name: a.name || sportLabel(a.sportType),
+      sport: a.sportType,
+      kind: sportKind(a.sportType),
+      date: a.startLocal.slice(0, 10),
+      startLocal: a.startLocal,
+      movingSec: a.movingSec,
+      load: a.load,
+      np: a.npWatts ? Math.round(a.npWatts) : undefined,
+      avgHr: a.avgHr ? Math.round(a.avgHr) : undefined,
+      startExact: source !== 'hammerhead',
+    }));
+}
+
 const minutesOfDay = (s: string) => {
   const t = s.slice(11, 16);
   const [h, m] = t.split(':').map(Number);
@@ -183,7 +207,8 @@ function sameRide(a: RideRecord, b: RideRecord) {
   if (a.date !== b.date || a.source === b.source || a.kind !== b.kind) return false;
   const ma = minutesOfDay(a.startLocal);
   const mb = minutesOfDay(b.startLocal);
-  if (ma !== null && mb !== null && Math.abs(ma - mb) > 10) return false;
+  const timesKnown = a.startExact !== false && b.startExact !== false;
+  if (timesKnown && ma !== null && mb !== null && Math.abs(ma - mb) > 10) return false;
   const longer = Math.max(a.movingSec, b.movingSec, 1);
   return Math.abs(a.movingSec - b.movingSec) / longer < 0.15;
 }
@@ -200,7 +225,8 @@ export function mergeRides(
   const groups: RideRecord[][] = [];
   const sorted = [...records].sort((a, b) => a.startLocal.localeCompare(b.startLocal));
   for (const r of sorted) {
-    const g = groups.find((grp) => !grp.some((x) => x.source === r.source) && grp.some((x) => sameRide(x, r)));
+    // jazda musi pasować do każdej w grupie – inaczej źródło bez dokładnej godziny (Karoo) skleiłoby dwie różne jazdy
+    const g = groups.find((grp) => grp.every((x) => sameRide(x, r)));
     if (g) g.push(r);
     else groups.push([r]);
   }

@@ -13,7 +13,7 @@ const VERSION = 1;
 const SKIP_KEYS = new Set(['velolab.stravaPendingState', 'velolab.guestMode']);
 
 /** Końcówki kluczy z sekretami integracji (klucz API Intervals.icu, aplikacja i tokeny Stravy). */
-const SECRET_BASES = ['intervalsCredentials', 'stravaApp', 'stravaTokens'];
+const SECRET_BASES = ['intervalsCredentials', 'stravaApp', 'stravaTokens', 'wahooTokens', 'hammerheadApp', 'hammerheadTokens'];
 
 export interface BackupFile {
   format: typeof FORMAT;

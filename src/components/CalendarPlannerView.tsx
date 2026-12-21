@@ -116,6 +116,8 @@ type ExternalItem = { key: string; label: string; meta: string; kind: 'done' | '
 const SOURCE_DOT: Record<RideSource, string> = {
   intervals: 'bg-source-intervals',
   strava: 'bg-source-strava',
+  wahoo: 'bg-source-wahoo',
+  hammerhead: 'bg-source-hammerhead',
 };
 
 function eventTileClass(ev: CalendarWorkoutEvent, todayIso: string) {

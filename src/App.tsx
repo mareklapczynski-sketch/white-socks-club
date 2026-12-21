@@ -21,8 +21,33 @@ import {
   syncStravaActivities,
 } from './services/stravaService';
 import {
+  completeWahooLoginFromUrl,
+  disconnectWahoo,
+  getCachedWahooActivities,
+  getWahooApp,
+  getWahooLastSync,
+  getWahooTokens,
+  pushEventsToWahoo,
+  startWahooLogin,
+  syncWahooActivities,
+  WAHOO_CLUB_CLIENT_ID,
+} from './services/wahooService';
+import {
+  completeHammerheadLoginFromUrl,
+  disconnectHammerhead,
+  getCachedHammerheadActivities,
+  getHammerheadApp,
+  getHammerheadLastSync,
+  getHammerheadTokens,
+  pushEventsToHammerhead,
+  startHammerheadLogin,
+  syncHammerheadActivities,
+} from './services/hammerheadService';
+import type { DeviceProvider } from './components/IntegrationsView';
+import {
   RideSource,
   fromIntervals,
+  fromDevice,
   fromStrava,
   getMarkDuplicates,
   getSourceOverrides,
@@ -163,6 +188,22 @@ export default function App() {
     activities: getCachedStravaActivities(),
   });
   const [strava, setStrava] = useState(readStrava);
+  const readDevices = () => ({
+    wahoo: {
+      app: getWahooApp(),
+      connected: Boolean(getWahooTokens()),
+      lastSync: getWahooLastSync(),
+      activities: getCachedWahooActivities(),
+    },
+    hammerhead: {
+      app: getHammerheadApp(),
+      connected: Boolean(getHammerheadTokens()),
+      lastSync: getHammerheadLastSync(),
+      activities: getCachedHammerheadActivities(),
+    },
+  });
+  const [devices, setDevices] = useState(readDevices);
+  const [deviceBusy, setDeviceBusy] = useState<Partial<Record<DeviceProvider, 'sync' | 'push'>>>({});
   const [syncingStrava, setSyncingStrava] = useState(false);
   const readSources = () => ({
     priority: getSourcePriority(),
@@ -587,6 +628,29 @@ export default function App() {
       } else {
         void handleStravaSync(true);
       }
+      // powrót z logowania do Wahoo / Hammerhead
+      for (const [provider, complete] of [
+        ['wahoo', completeWahooLoginFromUrl],
+        ['hammerhead', completeHammerheadLoginFromUrl],
+      ] as const) {
+        const ret = await complete();
+        if (ret.handled) {
+          if (listAthleteEntries().some((a) => a.id === ret.athleteId)) {
+            setActiveAthleteId(ret.athleteId);
+            setAthleteId(ret.athleteId);
+          }
+          setDevices(readDevices());
+          setSourcesCfg(readSources());
+          setActiveTab('integracje');
+          if (ret.error) showToast('err', ret.error);
+          else {
+            showToast('ok', `Połączono z ${DEVICE_NAMES[provider]}. Pobieram aktywności…`);
+            void handleDeviceSync(provider, false);
+          }
+        } else {
+          void handleDeviceSync(provider, true);
+        }
+      }
       await loadWorkspaceData({ uid: getActiveAthleteId() });
       void refreshAthletes();
       void loadIntervals();
@@ -637,6 +701,68 @@ export default function App() {
   };
 
 
+  const DEVICE_NAMES: Record<DeviceProvider, string> = { wahoo: 'Wahoo', hammerhead: 'Hammerhead' };
+
+  const handleDeviceSync = useCallback(
+    async (provider: DeviceProvider, silent: boolean) => {
+      const connected = provider === 'wahoo' ? getWahooTokens() : getHammerheadTokens();
+      if (!connected) return;
+      setDeviceBusy((b) => ({ ...b, [provider]: 'sync' }));
+      try {
+        const res = provider === 'wahoo' ? await syncWahooActivities() : await syncHammerheadActivities();
+        setDevices(readDevices());
+        if (!silent) {
+          if (res.ok) showToast('ok', `Pobrano z ${DEVICE_NAMES[provider]} ${res.count} aktywności z ostatnich 60 dni.`);
+          else showToast('err', res.error);
+        } else if (!res.ok) {
+          showToast('err', `${DEVICE_NAMES[provider]}: ${res.error}`);
+        }
+      } finally {
+        setDeviceBusy((b) => ({ ...b, [provider]: undefined }));
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showToast]
+  );
+
+  /** Zaplanowane jazdy z bazy treningów na najbliższe 14 dni – to, co wysyłamy na licznik. */
+  const upcomingRidesForDevice = () => {
+    const today = new Date();
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const from = iso(today);
+    const to = iso(new Date(today.getTime() + 14 * 86400 * 1000));
+    return calendarEvents.filter(
+      (e) => e.type === 'cycling' && e.status === 'planned' && e.workoutId && e.date >= from && e.date <= to
+    );
+  };
+
+  const handleDevicePush = async (provider: DeviceProvider) => {
+    const events = upcomingRidesForDevice();
+    if (events.length === 0) {
+      showToast('err', 'Brak zaplanowanych jazd z bazy treningów na najbliższe 14 dni.');
+      return;
+    }
+    setDeviceBusy((b) => ({ ...b, [provider]: 'push' }));
+    try {
+      const ftp = activeProfile?.ftpWatts || 200;
+      const res =
+        provider === 'wahoo'
+          ? await pushEventsToWahoo(events, workouts, ftp)
+          : await pushEventsToHammerhead(events, workouts);
+      if (res.ok) {
+        showToast(
+          'ok',
+          `Wysłano na ${DEVICE_NAMES[provider]} ${res.sent} ${res.sent === 1 ? 'trening' : 'treningów'}${
+            res.skipped ? ` (pominięto ${res.skipped} bez struktury interwałów)` : ''
+          }.`
+        );
+      } else showToast('err', res.error);
+    } finally {
+      setDeviceBusy((b) => ({ ...b, [provider]: undefined }));
+    }
+  };
+
   const switchAthlete = async (id: string, nextTab?: AppTabId) => {
     if (id === athleteId) {
       if (nextTab) navigateToTab(nextTab);
@@ -651,6 +777,7 @@ export default function App() {
     setHealthLogs([]);
     setIntervalsData(null);
     setStrava(readStrava());
+    setDevices(readDevices());
     setSourcesCfg(readSources());
     try {
       setLastIntervalsSync(window.localStorage.getItem(scopedKey('intervalsLastSync', id)));
@@ -726,11 +853,16 @@ export default function App() {
   const rides = useMemo(
     () =>
       mergeRides(
-        [...fromIntervals(intervalsData?.activities || []), ...fromStrava(strava.activities)],
+        [
+          ...fromIntervals(intervalsData?.activities || []),
+          ...fromStrava(strava.activities),
+          ...fromDevice(devices.wahoo.activities, 'wahoo'),
+          ...fromDevice(devices.hammerhead.activities, 'hammerhead'),
+        ],
         sourcesCfg.priority,
         sourcesCfg.overrides
       ),
-    [intervalsData, strava.activities, sourcesCfg]
+    [intervalsData, strava.activities, devices, sourcesCfg]
   );
 
   const updateSources = (patch: Partial<ReturnType<typeof readSources>>) => {
@@ -1131,6 +1263,49 @@ export default function App() {
                   await disconnectStrava();
                   setStrava(readStrava());
                   showToast('ok', 'Rozłączono Stravę.');
+                },
+              })
+            }
+            devices={{
+              wahoo: {
+                clientId: devices.wahoo.app?.clientId || WAHOO_CLUB_CLIENT_ID,
+                connected: devices.wahoo.connected,
+                lastSync: devices.wahoo.lastSync,
+                activities: devices.wahoo.activities.length,
+                busy: deviceBusy.wahoo,
+              },
+              hammerhead: {
+                clientId: devices.hammerhead.app?.clientId ?? '',
+                clientSecret: devices.hammerhead.app?.clientSecret ?? '',
+                connected: devices.hammerhead.connected,
+                lastSync: devices.hammerhead.lastSync,
+                activities: devices.hammerhead.activities.length,
+                busy: deviceBusy.hammerhead,
+              },
+            }}
+            upcomingRides={upcomingRidesForDevice().length}
+            onDeviceConnect={async (provider, creds) => {
+              const res =
+                provider === 'wahoo'
+                  ? await startWahooLogin(creds.clientId)
+                  : await startHammerheadLogin({ clientId: creds.clientId, clientSecret: creds.clientSecret ?? '' });
+              if (!res.ok) showToast('err', res.error || 'Nie udało się otworzyć logowania.');
+            }}
+            onDeviceSync={(provider) => handleDeviceSync(provider, false)}
+            onDevicePush={handleDevicePush}
+            onDeviceDisconnect={(provider) =>
+              setPendingConfirm({
+                title: `Rozłączyć ${DEVICE_NAMES[provider]}?`,
+                description: `White Socks Club cofnie swój dostęp w ${DEVICE_NAMES[provider]} i usunie pobrane aktywności z tej przeglądarki.${
+                  provider === 'hammerhead' ? ' Hammerhead usunie też treningi wysłane z White Socks Club.' : ''
+                } Dane aplikacji zostaną, więc połączysz się ponownie jednym kliknięciem.`,
+                confirmLabel: 'Rozłącz',
+                destructive: true,
+                run: async () => {
+                  if (provider === 'wahoo') await disconnectWahoo();
+                  else await disconnectHammerhead();
+                  setDevices(readDevices());
+                  showToast('ok', `Rozłączono ${DEVICE_NAMES[provider]}.`);
                 },
               })
             }

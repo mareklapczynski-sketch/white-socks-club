@@ -13,7 +13,7 @@ import { ACCOUNT_KEY_PREFIX, accountKey, browserKey, DEFAULT_ATHLETE_ID, getActi
 import { firestore } from './firebase';
 
 export const PRIVATE_DOCS = {
-  integrations: ['intervalsCredentials', 'stravaApp', 'stravaTokens'],
+  integrations: ['intervalsCredentials', 'stravaApp', 'stravaTokens', 'wahooApp', 'wahooTokens', 'hammerheadApp', 'hammerheadTokens'],
   settings: ['sourcePriority', 'sourceOverrides', 'markDuplicates'],
 } as const;
 
