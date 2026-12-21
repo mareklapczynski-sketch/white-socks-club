@@ -9,6 +9,7 @@ import {
 } from '../types/training';
 import { FORM_LABELS, GOAL_LABELS } from '../utils/planGenerator';
 import { DataBackupCard } from './DataBackupCard';
+import { AccountCard } from './AccountCard';
 
 interface ProfileViewProps {
   profile: AthleteProfile;
@@ -602,6 +603,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
       </form>
+
+      <AccountCard />
 
       <DataBackupCard />
     </div>

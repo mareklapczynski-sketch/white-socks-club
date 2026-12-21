@@ -69,9 +69,10 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [ ] Wnętrze funkcji w `src/services/firestoreStore.ts` (pobierz profil, zapisz plan, zmień trening…) przepięte z pamięci przeglądarki na Firestore; ekrany bez zmian.
 
 ### Etap 5 — Konta: funkcje (wygląd ekranów osobno)
-- [ ] Rejestracja: e-mail + hasło lub Google; zgoda na przetwarzanie danych o zdrowiu.
-- [ ] Logowanie, wylogowanie, reset hasła, weryfikacja e-maila.
-- [ ] Ustawienia konta: zmiana hasła, eksport wszystkich danych, usunięcie konta razem z danymi.
+- [x] Rejestracja: e-mail + hasło lub Google (karta „Konto” w Profilu).
+- [ ] Zgoda na przetwarzanie danych o zdrowiu — razem z polityką prywatności (etap 9).
+- [x] Logowanie, wylogowanie, reset hasła, weryfikacja e-maila.
+- [ ] Ustawienia konta: zmiana hasła, eksport wszystkich danych, usunięcie konta razem z danymi — po etapie 4 (dane muszą być już w bazie).
 
 ### Etap 6 — Przeniesienie obecnych danych
 - [ ] Przy pierwszym logowaniu: wykrycie danych lokalnych lub wskazanie pliku kopii.
