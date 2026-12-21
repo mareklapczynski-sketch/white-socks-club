@@ -24,15 +24,15 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 - [x] **Templates** → język **polski**, nazwa nadawcy `White Socks Club` (maile weryfikacji i resetu hasła).
 
 ### A3. Baza danych (Firestore)
-- [ ] **Build → Firestore Database → Create database**.
-- [ ] Edycja: **Standard**.
-- [ ] Lokalizacja: **europe-west3 (Frankfurt)** — dane w UE (RODO). **Nie da się tego później zmienić.**
-- [ ] Tryb: **Production mode** (wszystko zablokowane; reguły wgramy w A5).
+- [x] **Build → Firestore Database → Create database**.
+- [x] Edycja: **Standard**.
+- [x] Lokalizacja: **europe-west3 (Frankfurt)** — dane w UE (RODO). **Nie da się tego później zmienić.**
+- [x] Tryb: **Production mode** (wszystko zablokowane; reguły wgramy w A5).
 
 ### A4. Rejestracja aplikacji webowej
-- [ ] **Project settings (koło zębate) → Your apps → ikona `</>`** (Web).
-- [ ] Nazwa: `WSC web`. **Nie** zaznaczać Firebase Hosting (strona zostaje na GitHub Pages).
-- [ ] Skopiować blok `firebaseConfig` i przekazać do wdrożenia (to publiczna konfiguracja — dostęp do danych chronią reguły, nie ten klucz).
+- [x] **Project settings (koło zębate) → Your apps → ikona `</>`** (Web).
+- [x] Nazwa: `WSC web`. **Nie** zaznaczać Firebase Hosting (strona zostaje na GitHub Pages).
+- [x] Skopiować blok `firebaseConfig` i przekazać do wdrożenia (to publiczna konfiguracja — dostęp do danych chronią reguły, nie ten klucz).
 
 ### A5. Wgrywanie reguł (gdy będą gotowe)
 - [ ] Wariant prosty: wkleić reguły w **Firestore → Rules** → **Publish**.
@@ -49,21 +49,21 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 ## B. Plan wdrożenia (po stronie Claude)
 
 ### Etap 1 — Połączenie z Firebase
-- [ ] SDK Firebase z konfiguracją z A4 w zmiennych środowiskowych builda.
-- [ ] Logowanie pamiętane w przeglądarce (bez logowania przy każdym wejściu).
-- [ ] Pamięć podręczna offline Firestore — aplikacja działa bez sieci (np. w trakcie TREX) i synchronizuje się po powrocie zasięgu.
+- [x] SDK Firebase z konfiguracją z A4 w zmiennych środowiskowych builda.
+- [x] Logowanie pamiętane w przeglądarce (bez logowania przy każdym wejściu).
+- [x] Pamięć podręczna offline Firestore — aplikacja działa bez sieci (np. w trakcie TREX) i synchronizuje się po powrocie zasięgu.
 
 ### Etap 2 — Model danych (`users/{uid}`)
-- [ ] Profil: FTP, waga, strefy, preferencje.
-- [ ] Kolekcje: plany, wydarzenia kalendarza, dziennik TREX, dane zdrowotne.
-- [ ] Własne treningi (wbudowana baza treningów zostaje w kodzie — wspólna).
-- [ ] Ustawienia: priorytet źródeł, ręczne wybory źródła jazd, planer siłowy.
-- [ ] Integracje: klucz Intervals.icu i tokeny Stravy — dostępne tylko dla właściciela.
+- [x] Profil: FTP, waga, strefy, preferencje.
+- [x] Kolekcje: plany, wydarzenia kalendarza, dziennik TREX, dane zdrowotne.
+- [x] Własne treningi (wbudowana baza treningów zostaje w kodzie — wspólna).
+- [x] Ustawienia: priorytet źródeł, ręczne wybory źródła jazd, planer siłowy.
+- [x] Integracje: klucz Intervals.icu i tokeny Stravy — dostępne tylko dla właściciela.
 
 ### Etap 3 — Reguły bezpieczeństwa
-- [ ] Zasada nadrzędna: odczyt i zapis tylko `users/{swoje uid}/…`, wymagany potwierdzony e-mail.
-- [ ] Walidacja pól: zakresy FTP/wagi, format dat, limity długości list, blokada obcych pól i zmiany właściciela.
-- [ ] Testy w emulatorze: 12 prób ataku z `security_spec.md` (odczyt cudzych danych, podszycie się, sfałszowane daty…) — każda odrzucona.
+- [x] Zasada nadrzędna: odczyt i zapis tylko `users/{swoje uid}/…`, wymagany potwierdzony e-mail.
+- [x] Walidacja pól: zakresy FTP/wagi, format dat, limity długości list, blokada obcych pól i zmiany właściciela.
+- [ ] ⏳ Testy w emulatorze (napisane; do uruchomienia — wymaga Javy): 12 prób ataku z `security_spec.md` (odczyt cudzych danych, podszycie się, sfałszowane daty…) — każda odrzucona.
 
 ### Etap 4 — Podmiana magazynu danych
 - [ ] Wnętrze funkcji w `src/services/firestoreStore.ts` (pobierz profil, zapisz plan, zmień trening…) przepięte z pamięci przeglądarki na Firestore; ekrany bez zmian.
