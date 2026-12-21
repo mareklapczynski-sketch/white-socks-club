@@ -262,6 +262,39 @@ export async function seedDefaultWorkoutsForUser(uid: string): Promise<TrainerWo
   return seeded;
 }
 
+/** Najwięcej odcinków w jednym treningu (reguły Firestore dopuszczają 200). */
+export const MAX_WORKOUT_INTERVALS = 120;
+
+/**
+ * Uzupełnia zapisaną bazę o treningi WSC dodane w nowszych wersjach aplikacji
+ * i o poziomy trudności starszych treningów WSC. Własnych treningów nie zmienia.
+ * Zwraca listę po uzupełnieniu i informację, czy coś się zmieniło.
+ */
+export function withMissingDefaultWorkouts(uid: string, existing: TrainerWorkout[]): { list: TrainerWorkout[]; changed: boolean } {
+  const defaults = defaultWorkoutsFor(uid);
+  const byId = new Map(defaults.map((w) => [w.id, w]));
+  let changed = false;
+  const updated = existing.map((w) => {
+    const def = byId.get(w.id);
+    if (!w.isCustom && def && w.level === undefined && def.level !== undefined) {
+      changed = true;
+      return { ...w, level: def.level };
+    }
+    return w;
+  });
+  const have = new Set(existing.map((w) => w.id));
+  const missing = defaults.filter((w) => !have.has(w.id));
+  if (missing.length > 0) changed = true;
+  return { list: [...updated, ...missing], changed };
+}
+
+/** Dopisuje brakujące treningi WSC do zapisanej bazy (bez usuwania czegokolwiek). */
+export async function addMissingDefaultWorkouts(uid: string, existing: TrainerWorkout[]): Promise<TrainerWorkout[]> {
+  const { list, changed } = withMissingDefaultWorkouts(uid, existing);
+  if (changed) await writeAll('workouts', list, uid);
+  return list;
+}
+
 function normalizeWorkout(uid: string, workout: TrainerWorkout): TrainerWorkout {
   return {
     ...workout,
@@ -272,7 +305,7 @@ function normalizeWorkout(uid: string, workout: TrainerWorkout): TrainerWorkout 
     tss: Math.min(600, Math.max(1, Math.round(workout.tss || 1))),
     intensityFactor: Math.min(2.0, Math.max(0.3, Number((workout.intensityFactor || 0.7).toFixed(2)))),
     description: (workout.description || '').slice(0, 800),
-    intervals: (workout.intervals || []).slice(0, 40),
+    intervals: (workout.intervals || []).slice(0, MAX_WORKOUT_INTERVALS),
   };
 }
 

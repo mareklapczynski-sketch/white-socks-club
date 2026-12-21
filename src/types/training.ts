@@ -5,7 +5,8 @@ export type WorkoutCategory =
   | 'sweetspot'
   | 'threshold'
   | 'vo2max'
-  | 'anaerobic';
+  | 'anaerobic'
+  | 'test';
 
 export type FormLevel =
   | 'poczatkujacy'
@@ -43,6 +44,8 @@ export interface TrainerWorkout {
   description: string;
   intervals: WorkoutInterval[];
   isCustom: boolean;
+  /** Poziom trudności w obrębie rodzaju (1 – wprowadzenie … 5 – najtrudniejszy); używany przez generator planów. */
+  level?: number;
 }
 
 export interface AthleteProfile {

@@ -16,6 +16,7 @@ import {
   WORKOUT_CATEGORY_LABELS,
 } from '../data/trainerWorkouts';
 import { TrainerWorkout, WorkoutCategory, WorkoutInterval } from '../types/training';
+import { MAX_WORKOUT_INTERVALS } from '../services/firestoreStore';
 import { exportWorkoutToZwo, triggerFileDownload } from '../utils/exporters';
 import { ZoneProfile } from './charts/ZoneProfile';
 import { WorkoutChart } from './WorkoutChart';
@@ -37,6 +38,7 @@ const CATEGORIES: Array<{ id: 'all' | WorkoutCategory; label: string }> = [
   { id: 'vo2max', label: 'VO2max' },
   { id: 'anaerobic', label: 'Beztlen / 30-30' },
   { id: 'recovery', label: 'Regeneracja' },
+  { id: 'test', label: 'Testy FTP' },
 ];
 
 const CATEGORY_CHIP: Record<WorkoutCategory, string> = {
@@ -47,6 +49,7 @@ const CATEGORY_CHIP: Record<WorkoutCategory, string> = {
   threshold: 'bg-orange-50 text-orange-800',
   vo2max: 'bg-red-50 text-red-700',
   anaerobic: 'bg-purple-50 text-purple-700',
+  test: 'bg-teal-50 text-teal-800',
 };
 
 function todayLocal() {
@@ -166,7 +169,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
   };
 
   const addIntervalRow = () => {
-    if (!editing || editing.intervals.length >= 40) return;
+    if (!editing || editing.intervals.length >= MAX_WORKOUT_INTERVALS) return;
     const nextIntervals = [
       ...editing.intervals,
       {
@@ -349,7 +352,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
               Interwały · {w.intervals.length}
             </h2>
             {isEditing && (
-              <button type="button" onClick={addIntervalRow} disabled={w.intervals.length >= 40} className="btn-vl">
+              <button type="button" onClick={addIntervalRow} disabled={w.intervals.length >= MAX_WORKOUT_INTERVALS} className="btn-vl">
                 <Plus className="w-4 h-4" />
                 Interwał
               </button>

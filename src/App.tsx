@@ -46,6 +46,8 @@ import {
   isCloudActive,
   cloudAccountId,
   defaultWorkoutsFor,
+  withMissingDefaultWorkouts,
+  addMissingDefaultWorkouts,
   fetchCalendarEvents,
   fetchHealthLogs,
   fetchTrexLogs,
@@ -287,6 +289,11 @@ export default function App() {
           userWorkouts = sharedAthlete
             ? defaultWorkoutsFor(signedInUser.uid)
             : await seedDefaultWorkoutsForUser(signedInUser.uid);
+        } else {
+          // nowe treningi WSC trafiają też do już zapisanych baz (własne zostają bez zmian)
+          userWorkouts = sharedAthlete
+            ? withMissingDefaultWorkouts(signedInUser.uid, userWorkouts).list
+            : await addMissingDefaultWorkouts(signedInUser.uid, userWorkouts);
         }
         setWorkouts(userWorkouts);
 
