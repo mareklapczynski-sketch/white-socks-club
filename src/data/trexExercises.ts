@@ -1,32 +1,32 @@
-import { TrexBandSpec, TrexExercise } from '../types/training';
+import { TrexBandColor, TrexBandSpec, TrexExercise } from '../types/training';
 
 export const TREX_BANDS: TrexBandSpec[] = [
   {
-    id: 'yellow',
-    namePl: 'Żółta — Light',
+    id: 'green',
+    namePl: 'Zielona — Light',
     resistanceKg: 4.6,
-    hex: '#FACC15',
-    levelLabel: '4,6 kg · Rozgrzewka i mobilność',
+    hex: '#22C55E',
+    levelLabel: '4,6 kg · Rozgrzewka, mobilność i małe mięśnie',
   },
   {
-    id: 'green',
-    namePl: 'Zielona — Medium',
+    id: 'yellow',
+    namePl: 'Żółta — Medium',
     resistanceKg: 9.0,
-    hex: '#22C55E',
-    levelLabel: '9,0 kg · Stabilizacja i technika',
+    hex: '#FACC15',
+    levelLabel: '9 kg · Stabilizacja i technika',
   },
   {
     id: 'red',
     namePl: 'Czerwona — Heavy',
-    resistanceKg: 13.6,
+    resistanceKg: 13.5,
     hex: '#EF4444',
-    levelLabel: '13,6 kg · Siła korpusu i ramion',
+    levelLabel: '13,5 kg · Siła korpusu i ramion',
   },
   {
-    id: 'blue',
-    namePl: 'Niebieska — X-Heavy',
+    id: 'orange',
+    namePl: 'Pomarańczowa — X-Heavy',
     resistanceKg: 18.2,
-    hex: '#2563EB',
+    hex: '#F97316',
     levelLabel: '18,2 kg · Pośladki i stabilizacja miednicy',
   },
   {
@@ -34,9 +34,14 @@ export const TREX_BANDS: TrexBandSpec[] = [
     namePl: 'Czarna — XX-Heavy',
     resistanceKg: 22.8,
     hex: '#1E293B',
-    levelLabel: '22,8 kg · Maksymalny opór (do 68,2 kg w zestawie)',
+    levelLabel: '22,8 kg · Maksymalny opór (razem do 68,1 kg)',
   },
 ];
+
+/** Starsze zapisy dziennika używały innych nazw kolorów – mapujemy je na obecny zestaw (wg oporu). */
+export const LEGACY_BAND_IDS: Record<string, TrexBandColor> = { blue: 'orange' };
+export const normalizeBandId = (id: string): TrexBandColor =>
+  (LEGACY_BAND_IDS[id] ?? id) as TrexBandColor;
 
 export const TREX_EXERCISES: TrexExercise[] = [
   {
@@ -48,7 +53,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Kotwica drzwiowa na wysokości mostka (ok. 135 cm)',
     attachment: 'handles',
     attachmentLabel: '2x uchwyt piankowy na dłonie + karabińczyki',
-    recommendedBands: ['red', 'blue'],
+    recommendedBands: ['red', 'orange'],
     sets: 3,
     reps: 12,
     tempo: '2-1-2',
@@ -75,7 +80,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Kotwica drzwiowa na wysokości splotu słonecznego (ok. 120 cm)',
     attachment: 'handles',
     attachmentLabel: '1x uchwyt piankowy trzymany oburącz',
-    recommendedBands: ['green', 'red'],
+    recommendedBands: ['yellow', 'red'],
     sets: 3,
     reps: 10,
     tempo: '2-2-2',
@@ -102,7 +107,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Kotwica drzwiowa na samym dole drzwi (ok. 15 cm nad podłogą)',
     attachment: 'ankle_straps',
     attachmentLabel: '1x pasek z rzepem na kostkę (D-ring)',
-    recommendedBands: ['yellow', 'green'],
+    recommendedBands: ['green', 'yellow'],
     sets: 3,
     reps: 15,
     tempo: '2-1-2',
@@ -129,7 +134,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Kotwica dolna (ok. 15 cm nad podłogą)',
     attachment: 'ankle_straps',
     attachmentLabel: '1x pasek na kostkę',
-    recommendedBands: ['green', 'red'],
+    recommendedBands: ['yellow', 'red'],
     sets: 3,
     reps: 12,
     tempo: '1-1-2',
@@ -156,7 +161,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Kotwica górna nad drzwiami (ok. 195–205 cm)',
     attachment: 'handles',
     attachmentLabel: '2x uchwyt piankowy na dłonie',
-    recommendedBands: ['yellow', 'green'],
+    recommendedBands: ['green', 'yellow'],
     sets: 3,
     reps: 15,
     tempo: '2-1-2',
@@ -183,13 +188,13 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Mocowanie pod obiema stopami (bez kotwicy drzwiowej)',
     attachment: 'handles',
     attachmentLabel: '2x uchwyt piankowy + 1–2 spięte taśmy o dużym oporze',
-    recommendedBands: ['blue', 'black'],
+    recommendedBands: ['orange', 'black'],
     sets: 4,
     reps: 10,
     tempo: '3-1-1',
     restSec: 75,
     mountingSteps: [
-      'Połącz niebieską (18,2 kg) i czarną (22,8 kg) taśmę karabińczykami do obu uchwytów — uzyskasz aż 41,0 kg oporu.',
+      'Połącz pomarańczową (18,2 kg) i czarną (22,8 kg) taśmę karabińczykami do obu uchwytów — uzyskasz aż 41,0 kg oporu.',
       'Stań stopami na szerokość bioder dokładnie na środku obu taśm, dociskając je śródstopiem do podłoża.',
       'Chwyć uchwyty wzdłuż ud, wyprostuj plecy i ściągnij łopatki przed startem.',
     ],
@@ -210,7 +215,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Kotwica na wysokości barków (ok. 140 cm)',
     attachment: 'handles',
     attachmentLabel: '2x uchwyt piankowy na dłonie',
-    recommendedBands: ['red', 'blue'],
+    recommendedBands: ['red', 'orange'],
     sets: 3,
     reps: 12,
     tempo: '2-1-2',
@@ -237,7 +242,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     anchorLabel: 'Kotwica dolna (ok. 15 cm nad podłogą)',
     attachment: 'ankle_straps',
     attachmentLabel: '1x pasek z rzepem na kostkę',
-    recommendedBands: ['red', 'blue'],
+    recommendedBands: ['red', 'orange'],
     sets: 3,
     reps: 12,
     tempo: '2-1-2',
@@ -245,7 +250,7 @@ export const TREX_EXERCISES: TrexExercise[] = [
     mountingSteps: [
       'Zamocuj kotwicę pod dolną krawędzią drzwi.',
       'Zapnij pasek na kostce z pierścieniem D-ring skierowanym do przodu.',
-      'Przypnij czerwoną lub niebieską taśmę i stań przodem do drzwi z lekkim podparciem dłoni.',
+      'Przypnij czerwoną lub pomarańczową taśmę i stań przodem do drzwi z lekkim podparciem dłoni.',
     ],
     executionCues: [
       'Pochyl delikatnie tułów, utrzymuj odcinek lędźwiowy nieruchomy i napięty brzuch.',

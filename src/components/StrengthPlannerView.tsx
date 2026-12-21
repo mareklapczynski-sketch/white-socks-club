@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Sparkles } from 'lucide-react';
 import { STUDIO260_PLAN_ID } from '../services/studio260Import';
+import { PLAN_DAYS } from '../data/studio260Plan';
 import { AthleteProfile, CalendarWorkoutEvent, FormLevel, TrainingGoal } from '../types/training';
 import {
   deloadPrescription,
@@ -39,18 +40,22 @@ function phaseForToday(): StrengthPhase {
   return 'przygotowawczy';
 }
 
-function nextMondayIso(): string {
-  const d = new Date();
-  const day = d.getDay(); // 0 nd
-  const add = ((8 - day) % 7) || 7;
-  d.setDate(d.getDate() + add);
-  return d.toISOString().slice(0, 10);
+function isoLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+function todayIso(): string {
+  return isoLocal(new Date());
+}
+
+/** Bez polskich znaków i wielkich liter – do rozpoznawania mocnych jazd po nazwie. */
+const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').toLowerCase();
+const HARD_RIDE = /vo2|prog|threshold|test|sweet|ftp|peak|interwal|anaerob|sprint/;
 
 function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return isoLocal(d);
 }
 
 /** Domyślne dni (0 = poniedziałek): 1 sesja – pn; 2 – pn, pt; 3 – pn, śr, pt. */
@@ -86,8 +91,25 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
       return base;
     }
   });
-  const [startDate, setStartDate] = useState(nextMondayIso());
-  const [weeks, setWeeks] = useState(4);
+  const [startDate, setStartDate] = useState(todayIso());
+  // ostatni zaplanowany trening w kalendarzu – planer może dołożyć siłę do końca planu
+  const planEnd = useMemo(
+    () =>
+      calendarEvents
+        .filter((e) => e.status === 'planned' && e.date >= todayIso())
+        .reduce((max, e) => (e.date > max ? e.date : max), ''),
+    [calendarEvents]
+  );
+  const weeksToPlanEnd = planEnd
+    ? Math.max(1, Math.ceil((new Date(`${planEnd}T12:00:00`).getTime() - new Date(`${startDate}T12:00:00`).getTime()) / (7 * 86400000)) + 1)
+    : 0;
+  const [weeks, setWeeks] = useState(() => {
+    const end = calendarEvents
+      .filter((e) => e.status === 'planned' && e.date >= todayIso())
+      .reduce((max, e) => (e.date > max ? e.date : max), '');
+    if (!end) return 4;
+    return Math.max(1, Math.ceil((new Date(`${end}T12:00:00`).getTime() - Date.now()) / (7 * 86400000)) + 1);
+  });
   const [days, setDays] = useState<number[]>(DEFAULT_DAYS[input.sessionsPerWeek]);
   const [replaceStudio, setReplaceStudio] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -119,21 +141,60 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
         out.push({ date: addDays(startDate, w * 7 + dayOffset), sessionIdx: i, week: w + 1 });
       });
     }
-    return out.sort((a, b) => a.date.localeCompare(b.date));
+    return out.filter((s) => s.date >= startDate).sort((a, b) => a.date.localeCompare(b.date));
   }, [weeks, sessions, days, startDate]);
 
   const endDate = scheduled.length ? scheduled[scheduled.length - 1].date : startDate;
   const studioTrexInRange = calendarEvents.filter(
     (e) => e.planId === STUDIO260_PLAN_ID && e.type === 'trex' && e.date >= startDate && e.date <= endDate
   );
-  const hardBikeClashes = scheduled.filter((s) =>
-    calendarEvents.some(
-      (e) =>
-        e.date === s.date &&
-        e.type === 'cycling' &&
-        /vo2|próg|threshold|test|sweet/i.test(e.title)
-    )
+  const replaceIds = new Set(replaceStudio ? studioTrexInRange.map((e) => e.id) : []);
+  // dni, w które jest już trening siłowy (a nie zostanie zastąpiony) – nie dublujemy
+  const takenDays = new Set(
+    calendarEvents.filter((e) => e.type === 'trex' && e.status !== 'skipped' && !replaceIds.has(e.id)).map((e) => e.date)
+  );
+  const toAdd = scheduled.filter((s) => !takenDays.has(s.date));
+  const skippedTaken = scheduled.length - toAdd.length;
+  const hardBikeClashes = toAdd.filter((s) =>
+    calendarEvents.some((e) => e.date === s.date && e.type === 'cycling' && HARD_RIDE.test(plain(e.title)))
   ).length;
+
+  // Sesje Trex A/B z planu FTP 225 → 260 W, których brakuje w kalendarzu (np. po przejściu na konto)
+  const studioMissing = useMemo(() => {
+    const usesStudioPlan = calendarEvents.some(
+      (e) => e.planId === STUDIO260_PLAN_ID || /^(B[1-4]|W1[0-6]|Regen)_/.test(e.title)
+    );
+    if (!usesStudioPlan) return [];
+    const present = new Set(calendarEvents.map((e) => e.planDayId).filter(Boolean));
+    const trexDays = new Set(calendarEvents.filter((e) => e.type === 'trex').map((e) => e.date));
+    return PLAN_DAYS.filter(
+      (d) => d.type === 'trex' && d.date >= todayIso() && !present.has(d.id) && !trexDays.has(d.date)
+    );
+  }, [calendarEvents]);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const restoreStudio = async () => {
+    setRestoreBusy(true);
+    try {
+      await onAddToCalendar(
+        studioMissing.map((d) => ({
+          planId: STUDIO260_PLAN_ID,
+          planDayId: d.id,
+          date: d.date,
+          title: d.title,
+          type: 'trex' as const,
+          category: 'trex',
+          durationMin: d.durationMin,
+          targetTss: d.tss,
+          status: 'planned' as const,
+          strengthSession: d.sessionKey,
+          notes: `Tydzień ${d.week} · ${d.dayLabel}`,
+        })),
+        []
+      );
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
 
   const set = <K extends keyof StrengthPlannerInput>(k: K, v: StrengthPlannerInput[K]) => {
     setNotice(null);
@@ -144,7 +205,7 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
     setBusy(true);
     setNotice(null);
     try {
-      const events = scheduled.map(({ date, sessionIdx, week }) => {
+      const events = toAdd.map(({ date, sessionIdx, week }) => {
         const sess = sessions[sessionIdx];
         const deload = week % 4 === 0;
         return {
@@ -168,7 +229,7 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
       setNotice(
         `Dodano ${events.length} sesji (${startDate} – ${endDate})${
           replaceStudio && studioTrexInRange.length ? `, zastąpiono ${studioTrexInRange.length} sesji Trex ze Studio260` : ''
-        }.`
+        }${skippedTaken ? `, pominięto ${skippedTaken} dni z treningiem siłowym` : ''}.`
       );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Nie udało się dodać sesji do kalendarza.');
@@ -188,10 +249,33 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
           Planer treningu siłowego
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Układa sesje z {`>`}40 ćwiczeń z gumą i z masą ciała pod Twój cel kolarski i fazę sezonu. Co 4. tydzień
+          Układa sesje z {`>`}80 ćwiczeń z taśmami i z masą ciała pod Twój cel kolarski i fazę sezonu. Co 4. tydzień
           robi odciążenie.
         </p>
       </div>
+
+      {studioMissing.length > 0 && (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 flex flex-wrap items-center gap-3">
+          <div className="flex-1 min-w-[220px]">
+            <p className="m-0 text-sm font-semibold text-slate-900">
+              Brakuje {studioMissing.length} sesji Trex A/B z Twojego planu FTP 225 → 260 W
+            </p>
+            <p className="m-0 mt-0.5 text-xs text-slate-600">
+              {studioMissing[0].dayLabel} – {studioMissing[studioMissing.length - 1].dayLabel}. Dodam je w dni z planu, z
+              pełnym opisem ćwiczeń. Nic nie zostanie usunięte.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={restoreStudio}
+            disabled={restoreBusy}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            {restoreBusy ? 'Dodawanie...' : `Przywróć ${studioMissing.length} sesji`}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-7 gap-3">
         <label className="col-span-2 lg:col-span-1 text-xs font-medium text-slate-600 space-y-1">
@@ -303,9 +387,9 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
           <label className="text-xs font-medium text-slate-600 space-y-1">
             <span>Tygodni</span>
             <select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} className="block px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
-              {[4, 6, 8, 12].map((n) => (
+              {[...new Set([4, 6, 8, 12, 16, weeks])].sort((a, b) => a - b).map((n) => (
                 <option key={n} value={n}>
-                  {n}
+                  {n === weeksToPlanEnd ? `${n} (do końca planu)` : n}
                 </option>
               ))}
             </select>
@@ -333,11 +417,11 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
           <button
             type="button"
             onClick={handleAdd}
-            disabled={busy}
+            disabled={busy || toAdd.length === 0}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50"
           >
             <CalendarPlus className="w-4 h-4" />
-            {busy ? 'Dodawanie...' : `Dodaj ${scheduled.length} sesji`}
+            {busy ? 'Dodawanie...' : `Dodaj ${toAdd.length} sesji`}
           </button>
         </div>
 
@@ -351,6 +435,11 @@ export const StrengthPlannerView: React.FC<StrengthPlannerViewProps> = ({
             />
             Zastąp {studioTrexInRange.length} sesji Trex z planu Studio260 w tym okresie (sesje rowerowe zostają)
           </label>
+        )}
+        {skippedTaken > 0 && (
+          <p className="text-xs text-slate-600">
+            Pominę {skippedTaken} {skippedTaken === 1 ? 'dzień' : 'dni'}, w które masz już trening siłowy.
+          </p>
         )}
         {hardBikeClashes > 0 && (
           <p className="text-xs text-amber-700">

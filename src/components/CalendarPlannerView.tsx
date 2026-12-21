@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Dumbbell,
   Edit3,
   MoveHorizontal,
   Plus,
@@ -22,6 +23,7 @@ import {
   IntervalsActivity,
   IntervalsEventItem,
   TrainerWorkout,
+  TrexSessionLog,
 } from '../types/training';
 import { LibraryExerciseList } from './LibraryExerciseList';
 import { WorkoutChart } from './WorkoutChart';
@@ -63,6 +65,10 @@ interface CalendarPlannerViewProps {
   markDuplicates?: boolean;
   onChooseRideSource?: (rideKey: string, source: RideSource) => void;
   intervalsEvents?: IntervalsEventItem[];
+  /** Dziennik ćwiczeń z modułu TREX – wykonane sesje pokazujemy w kalendarzu. */
+  trexLogs?: TrexSessionLog[];
+  /** Planer siłowy (okno „Trening siłowy”); `close` zamyka okno. */
+  renderStrengthPlanner?: (close: () => void) => React.ReactNode;
 }
 
 function formatDuration(sec?: number): string {
@@ -111,7 +117,15 @@ function hm(min: number) {
   return `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
 }
 
-type ExternalItem = { key: string; label: string; meta: string; kind: 'done' | 'planned'; ride?: MergedRide };
+type ExternalItem = {
+  key: string;
+  label: string;
+  meta: string;
+  kind: 'done' | 'planned';
+  ride?: MergedRide;
+  /** Opis źródła, gdy pozycja nie pochodzi z jazd (np. dziennik TREX). */
+  sourceLabel?: string;
+};
 
 const SOURCE_DOT: Record<RideSource, string> = {
   intervals: 'bg-source-intervals',
@@ -147,7 +161,10 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
   markDuplicates = true,
   onChooseRideSource,
   intervalsEvents = [],
+  trexLogs = [],
+  renderStrengthPlanner,
 }) => {
+  const [strengthOpen, setStrengthOpen] = useState(false);
   const todayIso = isoLocal(new Date());
   const [view, setView] = useState<'week' | 'month'>('week');
   const [selectedDate, setSelectedDate] = useState(todayIso);
@@ -174,9 +191,10 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
 
   // Esc zamyka otwarte okno (edycja, dodawanie, przenoszenie)
   useEffect(() => {
-    if (!selectedEvent && !addingDate && !moveTarget) return;
+    if (!selectedEvent && !addingDate && !moveTarget && !strengthOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      setStrengthOpen(false);
       setSelectedEvent(null);
       setEditDraft(null);
       setAddingDate(null);
@@ -184,7 +202,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedEvent, addingDate, moveTarget]);
+  }, [selectedEvent, addingDate, moveTarget, strengthOpen]);
 
   const sel = parseIso(selectedDate);
   const year = sel.getFullYear();
@@ -246,8 +264,25 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
         kind: 'planned',
       });
     }
+    // Sesje z dziennika TREX (moduł Taśmy TREX), o ile ten dzień nie ma już wykonanego treningu siłowego
+    const logsByDate = new Map<string, TrexSessionLog[]>();
+    for (const log of trexLogs) {
+      const date = log.completedDate.slice(0, 10);
+      logsByDate.set(date, [...(logsByDate.get(date) || []), log]);
+    }
+    for (const [date, logs] of logsByDate) {
+      if ((eventsByDate.get(date) || []).some((ev) => ev.type === 'trex' && ev.status === 'completed')) continue;
+      const names = [...new Set(logs.map((l) => l.exerciseName.replace(/^\d+\.\s*/, '')))];
+      push(date, {
+        key: `trexlog_${date}`,
+        label: `Taśmy TREX · ${names.length} ${names.length === 1 ? 'ćwiczenie' : names.length < 5 ? 'ćwiczenia' : 'ćwiczeń'}`,
+        meta: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : ''),
+        kind: 'done',
+        sourceLabel: 'dziennik TREX',
+      });
+    }
     return map;
-  }, [rides, intervalsEvents, eventsByDate]);
+  }, [rides, intervalsEvents, eventsByDate, trexLogs]);
 
   // Podsumowanie widocznego okresu
   const periodEvents = useMemo(
@@ -424,7 +459,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     return (
       <div
         key={item.key}
-        title={`${item.kind === 'done' ? `Wykonane (${src ? SOURCE_LABELS[src] : 'Intervals.icu'})` : 'Plan w Intervals.icu'}: ${item.label} ${item.meta}${
+        title={`${item.kind === 'done' ? `Wykonane (${src ? SOURCE_LABELS[src] : item.sourceLabel ?? 'Intervals.icu'})` : 'Plan w Intervals.icu'}: ${item.label} ${item.meta}${
           multi ? ` · wykryto w ${item.ride!.all.length} źródłach` : ''
         }`}
         className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
@@ -638,6 +673,16 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {renderStrengthPlanner && (
+            <button
+              type="button"
+              onClick={() => setStrengthOpen(true)}
+              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle"
+            >
+              <Dumbbell className="w-4 h-4" />
+              Trening siłowy
+            </button>
+          )}
           {intervalsConfigured && (
             <button
               type="button"
@@ -933,6 +978,30 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
       )}
 
       {/* Przenieś trening (bez przeciągania) */}
+      {strengthOpen && renderStrengthPlanner && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/55 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Trening siłowy"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setStrengthOpen(false);
+          }}
+        >
+          <div className="relative w-full sm:max-w-5xl max-h-[92vh] overflow-y-auto bg-surface rounded-t-2xl sm:rounded-2xl shadow-xl">
+            <button
+              type="button"
+              onClick={() => setStrengthOpen(false)}
+              aria-label="Zamknij"
+              className="absolute right-3 top-3 z-10 w-9 h-9 inline-flex items-center justify-center rounded-full bg-surface-subtle text-ink-muted hover:text-ink cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            {renderStrengthPlanner(() => setStrengthOpen(false))}
+          </div>
+        </div>
+      )}
+
       {moveTarget && (
         <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-slate-950/60 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="move-title">
           <div className="w-full sm:max-w-md bg-surface rounded-t-2xl sm:rounded-2xl p-5 flex flex-col gap-4 shadow-xl">

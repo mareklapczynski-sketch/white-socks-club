@@ -9,6 +9,7 @@ import { AppTabId, DashboardOverview } from './components/DashboardOverview';
 import { GarminHealthView } from './components/GarminHealthView';
 import { IntervalsAnalyticsView } from './components/IntervalsAnalyticsView';
 import { IntegrationsView } from './components/IntegrationsView';
+import { StrengthPlannerView } from './components/StrengthPlannerView';
 import {
   completeStravaLoginFromUrl,
   disconnectStrava,
@@ -763,6 +764,30 @@ export default function App() {
     }
   };
 
+  const handleAddStrengthSessions = async (
+    newEvents: Array<Omit<CalendarWorkoutEvent, 'id' | 'ownerId'>>,
+    replaceIds: string[]
+  ) => {
+    for (const id of replaceIds) {
+      await deleteCalendarEvent(user.uid, id);
+    }
+    const stamp = Date.now();
+    const created: CalendarWorkoutEvent[] = newEvents.map((ev, i) => ({
+      ...ev,
+      id: `str_${stamp}_${i}`,
+      ownerId: user.uid,
+    }));
+    for (const ev of created) {
+      await createCalendarEvent(user.uid, ev);
+    }
+    setCalendarEvents((prev) =>
+      [...prev.filter((e) => !replaceIds.includes(e.id)), ...created].sort((a, b) =>
+        a.date.localeCompare(b.date)
+      )
+    );
+    showToast('ok', `Dodano ${created.length} sesji siłowych do kalendarza.`);
+  };
+
   const switchAthlete = async (id: string, nextTab?: AppTabId) => {
     if (id === athleteId) {
       if (nextTab) navigateToTab(nextTab);
@@ -1064,6 +1089,17 @@ export default function App() {
           />
         ) : activeTab === 'kalendarz' ? (
           <CalendarPlannerView
+            trexLogs={trexLogs}
+            renderStrengthPlanner={(close) => (
+              <StrengthPlannerView
+                profile={activeProfile}
+                calendarEvents={calendarEvents}
+                onAddToCalendar={async (evs, ids) => {
+                  await handleAddStrengthSessions(evs, ids);
+                  close();
+                }}
+              />
+            )}
             events={calendarEvents}
             workouts={workouts}
             googleEvents={[]}
@@ -1334,26 +1370,7 @@ export default function App() {
             logs={trexLogs}
             calendarEvents={calendarEvents}
             profile={activeProfile}
-            onAddPlannerSessions={async (newEvents, replaceIds) => {
-              for (const id of replaceIds) {
-                await deleteCalendarEvent(user.uid, id);
-              }
-              const stamp = Date.now();
-              const created: CalendarWorkoutEvent[] = newEvents.map((ev, i) => ({
-                ...ev,
-                id: `str_${stamp}_${i}`,
-                ownerId: user.uid,
-              }));
-              for (const ev of created) {
-                await createCalendarEvent(user.uid, ev);
-              }
-              setCalendarEvents((prev) =>
-                [...prev.filter((e) => !replaceIds.includes(e.id)), ...created].sort((a, b) =>
-                  a.date.localeCompare(b.date)
-                )
-              );
-              showToast('ok', `Dodano ${created.length} sesji siłowych do kalendarza.`);
-            }}
+            onAddPlannerSessions={handleAddStrengthSessions}
             onLogSession={async (logInput) => {
               const created: TrexSessionLog = {
                 ...logInput,

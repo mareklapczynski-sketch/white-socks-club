@@ -190,7 +190,8 @@ export interface IntervalsEventItem {
   external_id?: string | null;
 }
 
-export type TrexBandColor = 'yellow' | 'green' | 'red' | 'blue' | 'black';
+/** Zestaw taśm: zielona 4,6 · żółta 9 · czerwona 13,5 · pomarańczowa 18,2 · czarna 22,8 kg. */
+export type TrexBandColor = 'green' | 'yellow' | 'red' | 'orange' | 'black';
 
 export interface TrexBandSpec {
   id: TrexBandColor;

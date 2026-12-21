@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Box, CheckCircle2, Play, PlayCircle } from 'lucide-react';
-import { TREX_BANDS, TREX_EXERCISES } from '../data/trexExercises';
+import { normalizeBandId, TREX_BANDS, TREX_EXERCISES } from '../data/trexExercises';
 import { getPlanDay, PLAN_DAYS, StrengthSessionKey } from '../data/studio260Plan';
 import { AthleteProfile, CalendarWorkoutEvent, TrexBandColor, TrexSessionLog } from '../types/training';
 import { StrengthPlannerView } from './StrengthPlannerView';
+import { BandExerciseBrowser } from './BandExerciseBrowser';
 import { StrengthSessionGuide } from './StrengthSessionGuide';
 import { TrexScene3D } from './TrexScene3D';
 import { TrexVideoPlayer } from './TrexVideoPlayer';
@@ -63,7 +64,7 @@ export const TrexModuleView: React.FC<TrexModuleViewProps> = ({
     return Number(
       selectedBands
         .reduce((sum, color) => {
-          const spec = TREX_BANDS.find((b) => b.id === color);
+          const spec = TREX_BANDS.find((b) => b.id === normalizeBandId(color));
           return sum + (spec?.resistanceKg ?? 0);
         }, 0)
         .toFixed(1)
@@ -171,7 +172,7 @@ export const TrexModuleView: React.FC<TrexModuleViewProps> = ({
                         {ex.sets}×{ex.reps}
                         <span className="inline-flex gap-0.5" aria-hidden="true">
                           {ex.recommendedBands.map((c) => (
-                            <span key={c} className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ background: TREX_BANDS.find((b) => b.id === c)?.hex }} />
+                            <span key={c} className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ background: TREX_BANDS.find((b) => b.id === normalizeBandId(c))?.hex }} />
                           ))}
                         </span>
                       </span>
@@ -377,6 +378,8 @@ export const TrexModuleView: React.FC<TrexModuleViewProps> = ({
       </section>
 
       <StrengthPlannerView profile={profile} calendarEvents={calendarEvents} onAddToCalendar={onAddPlannerSessions} />
+
+      <BandExerciseBrowser />
 
       {workout && (
         <TrexWorkoutMode

@@ -297,8 +297,8 @@ export function generateTrainingPlanFromSurvey(
         targetTss: 15,
         status: 'planned',
         notes: isCoreDay
-          ? 'Zestaw Neon Trex Sport: taśmy Zielona (9 kg) / Czerwona (13,6 kg), kotwica drzwiowa.'
-          : 'Zestaw Neon Trex Sport: opaska na kostkę + spięte taśmy pod stopy (do 41 kg).',
+          ? 'Zestaw Neon Trex Sport: taśmy Żółta (9 kg) / Czerwona (13,5 kg), kotwica drzwiowa.'
+          : 'Zestaw Neon Trex Sport: opaska na kostkę + spięte taśmy pod stopy (do 68,1 kg).',
       });
     }
   }

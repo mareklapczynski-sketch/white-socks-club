@@ -1,6 +1,33 @@
 import React, { useState } from 'react';
 import { ChevronDown, Target } from 'lucide-react';
 import { getLibraryExercise, libraryGifUrls, MUSCLE_GROUP_LABELS } from '../data/strengthLibrary';
+import { TREX_BANDS } from '../data/trexExercises';
+import type { TrexBandColor } from '../types/training';
+
+const fmtKg = (kg: number) => `${String(kg).replace('.', ',')} kg`;
+
+/** Zalecane taśmy z zestawu: na start → progresja. */
+export const BandChips: React.FC<{ bands: [TrexBandColor, TrexBandColor] }> = ({ bands }) => {
+  const [start, next] = bands.map((id) => TREX_BANDS.find((b) => b.id === id));
+  if (!start) return null;
+  const chip = (b: (typeof TREX_BANDS)[number]) => (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <span className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0" style={{ backgroundColor: b.hex }} aria-hidden="true" />
+      {b.namePl.split(' ')[0]} {fmtKg(b.resistanceKg)}
+    </span>
+  );
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      {chip(start)}
+      {next && next.id !== start.id && (
+        <>
+          <span aria-label="progresja">→</span>
+          {chip(next)}
+        </>
+      )}
+    </span>
+  );
+};
 
 interface LibraryExerciseListProps {
   exercises: Array<{ exerciseId: string; prescription: string }>;
@@ -40,8 +67,13 @@ export const LibraryExerciseList: React.FC<LibraryExerciseListProps> = ({ exerci
                   <span className="font-mono-tabular font-medium text-slate-800">{item.prescription}</span>
                   {' · '}
                   {MUSCLE_GROUP_LABELS[ex.group]}
-                  {ex.equipment === 'guma' ? ' · guma' : ''}
+                  {ex.equipment === 'guma' && !ex.bands ? ' · guma' : ''}
                 </div>
+                {ex.bands && (
+                  <div className="mt-0.5 text-[11px] text-slate-600">
+                    <BandChips bands={ex.bands} />
+                  </div>
+                )}
               </div>
               <ChevronDown
                 className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
@@ -56,6 +88,12 @@ export const LibraryExerciseList: React.FC<LibraryExerciseListProps> = ({ exerci
                   className="w-full max-w-[200px] aspect-square object-contain bg-white rounded-lg border border-slate-100"
                 />
                 <div className="space-y-2">
+                  {ex.bands && (
+                    <p>
+                      <span className="font-medium text-slate-900">Taśma: </span>
+                      zacznij od pierwszej; gdy ostatnie 2 powtórzenia przestaną być trudne, przejdź na drugą.
+                    </p>
+                  )}
                   <p>
                     <span className="font-medium text-slate-900">Technika: </span>
                     {ex.cue}
