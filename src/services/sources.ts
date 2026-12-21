@@ -1,5 +1,5 @@
 /**
- * Priorytet źródeł i deduplikacja wykonanych jazd.
+ * Priorytet źródeł i deduplikacja wykonanych aktywności (jazdy, trening siłowy, inne sporty).
  * Ta sama jazda może przyjść z Intervals.icu i ze Stravy (np. Garmin → Strava → Intervals).
  * Grupujemy je po dacie, godzinie startu i czasie jazdy, a w kalendarzu pokazujemy jedną –
  * z najwyżej ustawionego źródła albo z tego, które zawodnik wybrał ręcznie dla tej jazdy.
@@ -17,10 +17,16 @@ export const SOURCE_LABELS: Record<RideSource, string> = {
 
 export const DEFAULT_PRIORITY: RideSource[] = ['intervals', 'strava'];
 
+/** Rodzaj aktywności — duplikaty szukamy tylko w obrębie tego samego rodzaju. */
+export type SportKind = 'ride' | 'strength' | 'other';
+
 export interface RideRecord {
   source: RideSource;
   id: string;
   name: string;
+  /** Typ aktywności ze źródła (np. Ride, WeightTraining, Basketball). */
+  sport: string;
+  kind: SportKind;
   date: string; // YYYY-MM-DD
   startLocal: string; // YYYY-MM-DDTHH:MM:SS
   movingSec: number;
@@ -68,14 +74,76 @@ export const getSourceOverrides = () => readJson<Record<string, RideSource>>('so
 export const saveSourceOverrides = (map: Record<string, RideSource>) => writeJson('sourceOverrides', map);
 
 const isRide = (type?: string) => !type || /ride|cycl|bike/i.test(type);
+const isStrength = (type?: string) => Boolean(type && /weight|strength|crossfit|workout|hiit|pilates|yoga/i.test(type));
+
+export function sportKind(type?: string): SportKind {
+  if (isRide(type)) return 'ride';
+  if (isStrength(type)) return 'strength';
+  return 'other';
+}
+
+/** Polskie nazwy typów aktywności (Intervals.icu i Strava używają tych samych nazw). */
+const SPORT_LABELS: Record<string, string> = {
+  Ride: 'Jazda',
+  VirtualRide: 'Jazda wirtualna',
+  GravelRide: 'Gravel',
+  MountainBikeRide: 'MTB',
+  EBikeRide: 'Rower elektryczny',
+  EMountainBikeRide: 'Rower elektryczny MTB',
+  TrackRide: 'Tor',
+  Velomobile: 'Welomobil',
+  Handcycle: 'Handbike',
+  WeightTraining: 'Trening siłowy',
+  Workout: 'Trening',
+  Crossfit: 'CrossFit',
+  HighIntensityIntervalTraining: 'HIIT',
+  Pilates: 'Pilates',
+  Yoga: 'Joga',
+  Run: 'Bieg',
+  TrailRun: 'Bieg terenowy',
+  VirtualRun: 'Bieg wirtualny',
+  Walk: 'Spacer',
+  Hike: 'Wędrówka',
+  Swim: 'Pływanie',
+  OpenWaterSwim: 'Pływanie (wody otwarte)',
+  Basketball: 'Koszykówka',
+  Soccer: 'Piłka nożna',
+  Volleyball: 'Siatkówka',
+  Tennis: 'Tenis',
+  Squash: 'Squash',
+  Badminton: 'Badminton',
+  Padel: 'Padel',
+  Pickleball: 'Pickleball',
+  TableTennis: 'Tenis stołowy',
+  Rowing: 'Wioślarstwo',
+  VirtualRow: 'Wiosłowanie wirtualne',
+  Elliptical: 'Orbitrek',
+  StairStepper: 'Stepper',
+  NordicSki: 'Narciarstwo biegowe',
+  AlpineSki: 'Narciarstwo zjazdowe',
+  BackcountrySki: 'Skituring',
+  Snowboard: 'Snowboard',
+  IceSkate: 'Łyżwy',
+  InlineSkate: 'Rolki',
+  RockClimbing: 'Wspinaczka',
+  Golf: 'Golf',
+  Other: 'Inna aktywność',
+};
+
+export function sportLabel(type?: string): string {
+  if (!type) return 'Aktywność';
+  return SPORT_LABELS[type] ?? type.replace(/([a-z])([A-Z])/g, '$1 $2');
+}
 
 export function fromIntervals(list: IntervalsActivity[]): RideRecord[] {
   return list
-    .filter((a) => isRide(a.type))
+    .filter((a) => a.start_date_local)
     .map((a) => ({
       source: 'intervals' as const,
       id: String(a.id),
-      name: a.name,
+      name: a.name || sportLabel(a.type),
+      sport: a.type || '',
+      kind: sportKind(a.type),
       date: a.start_date_local.slice(0, 10),
       startLocal: a.start_date_local.slice(0, 19),
       movingSec: a.moving_time,
@@ -87,11 +155,13 @@ export function fromIntervals(list: IntervalsActivity[]): RideRecord[] {
 
 export function fromStrava(list: StravaActivity[]): RideRecord[] {
   return list
-    .filter((a) => isRide(a.sportType))
+    .filter((a) => a.startLocal)
     .map((a) => ({
       source: 'strava' as const,
       id: a.id,
-      name: a.name,
+      name: a.name || sportLabel(a.sportType),
+      sport: a.sportType,
+      kind: sportKind(a.sportType),
       date: a.startLocal.slice(0, 10),
       startLocal: a.startLocal,
       movingSec: a.movingSec,
@@ -108,7 +178,7 @@ const minutesOfDay = (s: string) => {
 
 /** Ta sama jazda: ten sam dzień, start ±10 min (jeśli znany) i czas jazdy różny o mniej niż 15%. */
 function sameRide(a: RideRecord, b: RideRecord) {
-  if (a.date !== b.date || a.source === b.source) return false;
+  if (a.date !== b.date || a.source === b.source || a.kind !== b.kind) return false;
   const ma = minutesOfDay(a.startLocal);
   const mb = minutesOfDay(b.startLocal);
   if (ma !== null && mb !== null && Math.abs(ma - mb) > 10) return false;

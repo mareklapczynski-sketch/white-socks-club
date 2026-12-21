@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useDayDrag } from '../hooks/useDayDrag';
-import { MergedRide, RideSource, SOURCE_LABELS } from '../services/sources';
+import { MergedRide, RideSource, SOURCE_LABELS, sportLabel } from '../services/sources';
 import { ZoneProfile } from './charts/ZoneProfile';
 import { GoogleCalendarEventSummary } from '../services/googleCalendar';
 import { getPlanDay } from '../data/studio260Plan';
@@ -219,7 +219,16 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
       const r = ride.primary;
       const load = r.load ? ` · ${r.load} TSS` : '';
       const watts = r.np ? ` · NP ${r.np} W` : '';
-      push(ride.date, { key: `ride_${ride.key}`, label: r.name, meta: `${formatDuration(r.movingSec)}${load}${watts}`, kind: 'done', ride });
+      const hr = !r.np && r.avgHr ? ` · ${r.avgHr} bpm` : '';
+      // Dla sportów innych niż jazda podajemy rodzaj (np. Koszykówka), bo nazwa bywa ogólna.
+      const sport = r.kind === 'ride' ? '' : `${sportLabel(r.sport)} · `;
+      push(ride.date, {
+        key: `ride_${ride.key}`,
+        label: r.name,
+        meta: `${sport}${formatDuration(r.movingSec)}${load}${watts}${hr}`,
+        kind: 'done',
+        ride,
+      });
     }
     // Plan z Intervals.icu jest importowany do kalendarza (synchronizacja),
     // więc tu pokazujemy go tylko, jeśli jeszcze nie został pobrany.
@@ -570,8 +579,8 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
           )}
           {item.ride && item.ride.all.length > 1 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-              <span>Ta sama jazda jest w {item.ride.all.length} źródłach. Pokaż z:</span>
-              <span role="radiogroup" aria-label="Źródło tej jazdy" className="inline-flex p-0.5 rounded-lg bg-line">
+              <span>Ta sama aktywność jest w {item.ride.all.length} źródłach. Pokaż z:</span>
+              <span role="radiogroup" aria-label="Źródło tej aktywności" className="inline-flex p-0.5 rounded-lg bg-line">
                 {item.ride.all.map((r) => {
                   const on = r.source === item.ride!.primary.source;
                   return (
