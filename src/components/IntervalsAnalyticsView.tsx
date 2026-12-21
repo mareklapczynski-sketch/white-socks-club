@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { FileSpreadsheet, KeyRound, LogOut, RefreshCw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FileSpreadsheet, Info, KeyRound, LogOut, RefreshCw, X } from 'lucide-react';
 import {
   clearIntervalsCredentials,
   IntervalsDashboardResponse,
@@ -22,6 +22,15 @@ interface IntervalsAnalyticsViewProps {
   onRefresh: () => Promise<void>;
   onUpdateFtpWeightFromIntervals: (ftpWatts: number, weightKg: number) => Promise<void>;
 }
+
+/** Strefy formy (TSB) – te same progi co w Intervals.icu. */
+const FORM_ZONES = [
+  { label: 'Przejściowa (roztrenowanie)', range: 'powyżej +25', min: 25, max: Infinity, dot: 'bg-sky-400' },
+  { label: 'Świeża – gotowość do wyścigu', range: '+5 do +25', min: 5, max: 25, dot: 'bg-green-500' },
+  { label: 'Szara strefa', range: '−10 do +5', min: -10, max: 5, dot: 'bg-slate-400' },
+  { label: 'Optymalny trening', range: '−30 do −10', min: -30, max: -10, dot: 'bg-amber-500' },
+  { label: 'Wysokie ryzyko', range: 'poniżej −30', min: -Infinity, max: -30, dot: 'bg-red-500' },
+];
 
 export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
   profile,
@@ -127,6 +136,15 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
   const ctlVal = latestWellness?.ctl ?? 0;
   const atlVal = latestWellness?.atl ?? 0;
   const tsbVal = Number((ctlVal - atlVal).toFixed(1));
+  const [legendOpen, setLegendOpen] = useState(false);
+  useEffect(() => {
+    if (!legendOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLegendOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [legendOpen]);
 
   const remoteFtp = intervalsData?.athlete?.sportSettings?.find((s) => s.ftp)?.ftp;
   const remoteWeight = intervalsData?.athlete?.icu_weight;
@@ -287,7 +305,7 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
       {/* Wskaźniki */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Fitness (CTL)', value: latestWellness ? ctlVal.toFixed(0) : '—', cls: 'text-blue-700' },
+          { label: 'Wytrenowanie (CTL)', value: latestWellness ? ctlVal.toFixed(0) : '—', cls: 'text-blue-700' },
           { label: 'Zmęczenie (ATL)', value: latestWellness ? atlVal.toFixed(0) : '—', cls: 'text-pink-700' },
           {
             label: 'Forma (TSB)',
@@ -309,17 +327,107 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
         ))}
       </div>
 
+      {legendOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/55 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pmc-legend-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLegendOpen(false);
+          }}
+        >
+          <div className="relative w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-surface rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 flex flex-col gap-4 shadow-xl">
+            <button
+              type="button"
+              onClick={() => setLegendOpen(false)}
+              aria-label="Zamknij"
+              className="absolute right-3 top-3 w-9 h-9 inline-flex items-center justify-center rounded-full bg-surface-subtle text-ink-muted hover:text-ink cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <h3 id="pmc-legend-title" className="m-0 pr-10 font-display text-lg font-bold">
+              Jak czytać wykres formy
+            </h3>
+            <ul className="m-0 p-0 list-none flex flex-col gap-3 text-sm text-ink-secondary">
+              <li className="flex gap-3">
+                <span className="mt-2 w-4 h-[3px] rounded bg-chart-ctl shrink-0" aria-hidden="true" />
+                <span>
+                  <strong className="text-ink">Niebieska linia</strong> pokazuje wytrenowanie. Jest to 42-dniowa wykładniczo
+                  ważona średnia krocząca obciążenia treningowego.
+                </span>
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-2 w-4 h-[3px] rounded bg-chart-atl shrink-0" aria-hidden="true" />
+                <span>
+                  <strong className="text-ink">Różowa linia</strong> pokazuje zmęczenie. Jest to 7-dniowa wykładniczo ważona
+                  średnia krocząca obciążenia treningowego.
+                </span>
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-2 w-4 h-[3px] rounded bg-chart-tsb shrink-0" aria-hidden="true" />
+                <span>
+                  <strong className="text-ink">Pomarańczowa linia</strong> pokazuje formę: Twoje wytrenowanie pomniejszone o
+                  zmęczenie. Przerywana pozioma linia oznacza formę równą zero.
+                </span>
+              </li>
+            </ul>
+            <p className="m-0 text-sm text-ink-secondary">
+              Aby poprawić kondycję, musisz stworzyć stres poprzez zwiększenie obciążenia treningowego, czyli utrzymywać
+              różową linię powyżej niebieskiej. Kiedy Twoja forma znajduje się w strefie optymalnego treningu, zyskujesz
+              wytrenowanie. Kiedy forma jest świeża i jesteś wytrenowany, jesteś gotowy do wyścigu. Unikaj długiego
+              przebywania w strefie wysokiego ryzyka, bo możesz się przetrenować.
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-ink-muted">Strefy formy (wartość pomarańczowej linii)</span>
+              <ul className="m-0 p-0 list-none flex flex-col gap-1 text-sm">
+                {FORM_ZONES.map((z) => {
+                  const current = Boolean(latestWellness) && tsbVal >= z.min && tsbVal < z.max;
+                  return (
+                    <li
+                      key={z.label}
+                      className={`flex items-center gap-3 rounded-lg px-3 py-2 ${current ? 'bg-brand-soft ring-1 ring-brand/40' : 'bg-surface-subtle'}`}
+                    >
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${z.dot}`} aria-hidden="true" />
+                      <span className="flex-1 font-semibold">{z.label}</span>
+                      <span className="font-mono-tabular text-xs text-ink-muted">{z.range}</span>
+                      {current && <span className="text-xs font-bold text-brand-strong">Ty teraz</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Wykres formy */}
       <section className="card-vl" aria-labelledby="pmc-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="pmc-title" className="eyebrow-vl m-0">
-            Fitness, zmęczenie i forma{wellnessSeries.length > 1 ? ` · ${wellnessSeries.length} dni` : ''}
-          </h2>
-          <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted">
-            <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-chart-ctl" />Fitness</span>
+          <div className="flex items-center gap-2">
+            <h2 id="pmc-title" className="eyebrow-vl m-0">
+              Wytrenowanie, zmęczenie i forma{wellnessSeries.length > 1 ? ` · ${wellnessSeries.length} dni` : ''}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setLegendOpen(true)}
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-full border border-line-strong bg-surface text-xs font-semibold text-ink-secondary cursor-pointer hover:bg-surface-subtle"
+              aria-haspopup="dialog"
+            >
+              <Info className="w-3.5 h-3.5" />
+              Jak czytać wykres
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLegendOpen(true)}
+            className="flex flex-wrap items-center gap-4 text-xs text-ink-muted bg-transparent border-0 p-0 cursor-pointer"
+            aria-label="Legenda wykresu – pokaż objaśnienie"
+          >
+            <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-chart-ctl" />Wytrenowanie</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-chart-atl" />Zmęczenie</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-chart-tsb" />Forma</span>
-          </div>
+          </button>
         </div>
         {!pmcChart ? (
           <p className="m-0 py-10 text-center text-sm text-ink-muted">
