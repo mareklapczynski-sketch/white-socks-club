@@ -10,6 +10,7 @@ import {
   RefreshCw,
   UserCheck,
 } from 'lucide-react';
+import { HealthGuideButton, HealthGuideDialog, HealthGuideSection } from './HealthGuideDialog';
 import {
   computeReadinessAssessment,
   convertIntervalsWellnessToGarminHealth,
@@ -222,6 +223,7 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
     [healthLogs]
   );
   const latest = sortedLogs[0] || null;
+  const [guide, setGuide] = useState<HealthGuideSection | null>(null);
   const readiness = useMemo(
     () => computeReadinessAssessment(latest, sortedLogs),
     [latest, sortedLogs]
@@ -357,7 +359,10 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
       {/* Gotowość */}
       <section className={`rounded-[14px] border p-5 lg:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 ${toneCls}`}>
         <div className="flex flex-col gap-1">
-          <span className="eyebrow-vl">Gotowość{latest ? ` · ${fmtDate(latest.date)}` : ''}</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="eyebrow-vl">Gotowość{latest ? ` · ${fmtDate(latest.date)}` : ''}</span>
+            <HealthGuideButton onClick={() => setGuide('gotowosc')} label="Jak czytać dane zdrowotne" />
+          </span>
           <span className="font-display text-xl font-bold">{readiness.label}</span>
           <p className="m-0 text-sm text-ink-secondary max-w-3xl">{readiness.advice}</p>
         </div>
@@ -408,22 +413,44 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
             value: latest?.steps !== undefined ? latest.steps.toLocaleString('pl-PL') : '—',
             sub: `VO2max ${latest?.vo2max ?? profile.vo2max ?? '—'} · ${latest?.weightKg ?? profile.weightKg} kg`,
           },
-        ].map((k) => (
-          <div key={k.label} className="card-vl !p-4 !gap-1">
-            <span className="flex items-center justify-between text-xs text-ink-muted">
-              {k.label}
-              {k.icon}
-            </span>
-            <span className="font-mono-tabular text-2xl font-bold">{k.value}</span>
-            {k.sub && <span className="font-mono-tabular text-xs text-ink-faint">{k.sub}</span>}
-          </div>
-        ))}
+        ].map((k, i) => {
+          const sectionFor: Array<HealthGuideSection | null> = ['sen', 'hrv', 'tetno', 'bodybattery', null];
+          const target = sectionFor[i];
+          const body = (
+            <>
+              <span className="flex items-center justify-between text-xs text-ink-muted">
+                {k.label}
+                {k.icon}
+              </span>
+              <span className="font-mono-tabular text-2xl font-bold">{k.value}</span>
+              {k.sub && <span className="font-mono-tabular text-xs text-ink-faint">{k.sub}</span>}
+            </>
+          );
+          return target ? (
+            <button
+              key={k.label}
+              type="button"
+              onClick={() => setGuide(target)}
+              title={`${k.label}: jak czytać`}
+              className="card-vl !p-4 !gap-1 text-left cursor-pointer hover:border-line-strong"
+            >
+              {body}
+            </button>
+          ) : (
+            <div key={k.label} className="card-vl !p-4 !gap-1">
+              {body}
+            </div>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-6">
         {/* Sen 7 dni */}
         <section className="card-vl" aria-labelledby="sleep-title">
-          <h2 id="sleep-title" className="eyebrow-vl m-0">Sen · {sleep7.length || 7} nocy</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="sleep-title" className="eyebrow-vl m-0">Sen · {sleep7.length || 7} nocy</h2>
+            <HealthGuideButton onClick={() => setGuide('sen')} />
+          </div>
           {sleep7.length === 0 ? (
             <p className="m-0 py-8 text-center text-sm text-ink-muted">Brak danych o śnie.</p>
           ) : (
@@ -453,11 +480,14 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
         {/* Trend */}
         <section className="card-vl lg:col-span-2" aria-labelledby="trend-title">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="trend-title" className="eyebrow-vl m-0">HRV, sen i tętno spoczynkowe · trend</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="trend-title" className="eyebrow-vl m-0">HRV, sen i tętno spoczynkowe · trend</h2>
+              <HealthGuideButton onClick={() => setGuide('trend')} />
+            </div>
             <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-indigo-600" />Sen</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-green-600" />HRV</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-[3px] rounded bg-red-500" />Tętno spocz.</span>
+              <button type="button" onClick={() => setGuide('sen')} className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-inherit cursor-pointer hover:text-ink"><span className="w-3 h-[3px] rounded bg-indigo-600" />Sen</button>
+              <button type="button" onClick={() => setGuide('hrv')} className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-inherit cursor-pointer hover:text-ink"><span className="w-3 h-[3px] rounded bg-green-600" />HRV</button>
+              <button type="button" onClick={() => setGuide('tetno')} className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-inherit cursor-pointer hover:text-ink"><span className="w-3 h-[3px] rounded bg-red-500" />Tętno spocz.</button>
             </div>
           </div>
           {!chartSeries ? (
@@ -553,6 +583,7 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
           Wczytaj JSON / CSV
         </button>
       </details>
+      <HealthGuideDialog open={guide !== null} section={guide ?? undefined} onClose={() => setGuide(null)} />
     </div>
   );
 };
