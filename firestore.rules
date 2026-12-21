@@ -1,246 +1,202 @@
 rules_version = '2';
+
+// White Socks Club — reguły bezpieczeństwa Firestore.
+// Model danych: docs/model-danych.md. Testy: tests/firestore.rules.test.ts.
+//
+// Zasady:
+// 1. Wszystko jest zablokowane, chyba że reguła niżej wprost pozwala.
+// 2. Użytkownik (z potwierdzonym e-mailem) czyta i zapisuje tylko users/{swoje uid}/…
+// 3. Trener widzi dane zawodnika tylko, gdy zawodnik dodał go w users/{uid}/shares/{coachUid};
+//    z rolą 'edit' może dodatkowo układać plany i kalendarz. Nigdy nie widzi users/{uid}/private/…
+// 4. Każdy dokument ma ownerId równy uid właściciela gałęzi i updatedAt = czas serwera.
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
-    }
 
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
+    // ---------- pomocnicze ----------
 
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
-    function isSignedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+    function signedIn() {
+      return request.auth != null
+        && (request.auth.token.email_verified == true
+            || request.auth.token.firebase.sign_in_provider == 'google.com');
     }
 
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return signedIn() && request.auth.uid == userId;
     }
 
-    function isValidDateString(d) {
-      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    function shareOf(userId) {
+      return /databases/$(database)/documents/users/$(userId)/shares/$(request.auth.uid);
     }
 
-    function isValidProfile(data, userId) {
-      return data.keys().hasAll(['uid', 'weightKg', 'ftpWatts', 'formLevel', 'primaryGoal', 'weeklyFrequency', 'preferredDays', 'autoSyncGoogleCalendar', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'gender', 'heightCm', 'weightKg', 'birthYear', 'ftpWatts', 'maxHr', 'restingHr', 'vo2max', 'formLevel', 'primaryGoal', 'weeklyFrequency', 'preferredDays', 'autoSyncGoogleCalendar', 'createdAt', 'updatedAt'])
-        && data.uid is string && data.uid == userId && isValidId(data.uid)
-        && (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 200))
-        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120))
-        && (!('gender' in data) || data.gender in ['mezczyzna', 'kobieta', 'inne'])
-        && (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 100 && data.heightCm <= 250))
-        && data.weightKg is number && data.weightKg >= 30 && data.weightKg <= 250
-        && (!('birthYear' in data) || (data.birthYear is number && data.birthYear >= 1930 && data.birthYear <= 2015))
-        && data.ftpWatts is number && data.ftpWatts >= 50 && data.ftpWatts <= 800
-        && (!('maxHr' in data) || (data.maxHr is number && data.maxHr >= 100 && data.maxHr <= 240))
-        && (!('restingHr' in data) || (data.restingHr is number && data.restingHr >= 25 && data.restingHr <= 130))
-        && (!('vo2max' in data) || (data.vo2max is number && data.vo2max >= 15 && data.vo2max <= 100))
-        && data.formLevel in ['poczatkujacy', 'sredniozaawansowany', 'zaawansowany', 'wyczynowy']
-        && data.primaryGoal in ['ftp', 'gran_fondo', 'wyscig', 'gory', 'czasowka', 'baza']
-        && data.weeklyFrequency is number && data.weeklyFrequency >= 1 && data.weeklyFrequency <= 7
-        && data.preferredDays is list && data.preferredDays.size() >= 1 && data.preferredDays.size() <= 7
-        && data.preferredDays[0] is number
-        && data.autoSyncGoogleCalendar is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function isCoach(userId) {
+      return signedIn() && request.auth.uid != userId && exists(shareOf(userId));
     }
 
-    function isValidHealthLog(data, userId) {
-      return data.keys().hasAll(['ownerId', 'date', 'source', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'date', 'sleepHours', 'deepSleepMin', 'remSleepMin', 'lightSleepMin', 'sleepScore', 'restingHr', 'hrvMs', 'bodyBatteryHigh', 'bodyBatteryLow', 'bodyBatteryCharged', 'stressAvg', 'steps', 'activeMinutes', 'weightKg', 'vo2max', 'source', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
-        && isValidDateString(data.date)
-        && data.source in ['garmin_api', 'garmin_file', 'intervals_garmin']
-        && (!('sleepHours' in data) || (data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24))
-        && (!('deepSleepMin' in data) || (data.deepSleepMin is number && data.deepSleepMin >= 0 && data.deepSleepMin <= 1440))
-        && (!('remSleepMin' in data) || (data.remSleepMin is number && data.remSleepMin >= 0 && data.remSleepMin <= 1440))
-        && (!('lightSleepMin' in data) || (data.lightSleepMin is number && data.lightSleepMin >= 0 && data.lightSleepMin <= 1440))
-        && (!('sleepScore' in data) || (data.sleepScore is number && data.sleepScore >= 0 && data.sleepScore <= 100))
-        && (!('restingHr' in data) || (data.restingHr is number && data.restingHr >= 25 && data.restingHr <= 150))
-        && (!('hrvMs' in data) || (data.hrvMs is number && data.hrvMs >= 1 && data.hrvMs <= 300))
-        && (!('bodyBatteryHigh' in data) || (data.bodyBatteryHigh is number && data.bodyBatteryHigh >= 0 && data.bodyBatteryHigh <= 100))
-        && (!('bodyBatteryLow' in data) || (data.bodyBatteryLow is number && data.bodyBatteryLow >= 0 && data.bodyBatteryLow <= 100))
-        && (!('bodyBatteryCharged' in data) || (data.bodyBatteryCharged is number && data.bodyBatteryCharged >= 0 && data.bodyBatteryCharged <= 100))
-        && (!('stressAvg' in data) || (data.stressAvg is number && data.stressAvg >= 0 && data.stressAvg <= 100))
-        && (!('steps' in data) || (data.steps is number && data.steps >= 0 && data.steps <= 150000))
-        && (!('activeMinutes' in data) || (data.activeMinutes is number && data.activeMinutes >= 0 && data.activeMinutes <= 1440))
-        && (!('weightKg' in data) || (data.weightKg is number && data.weightKg >= 30 && data.weightKg <= 250))
-        && (!('vo2max' in data) || (data.vo2max is number && data.vo2max >= 15 && data.vo2max <= 100))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function isEditingCoach(userId) {
+      return isCoach(userId) && get(shareOf(userId)).data.role == 'edit';
     }
 
-    function isValidWorkout(data, userId) {
-      return data.keys().hasAll(['ownerId', 'title', 'category', 'durationMin', 'tss', 'intensityFactor', 'intervals', 'isCustom', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'title', 'category', 'durationMin', 'tss', 'intensityFactor', 'description', 'intervals', 'isCustom', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && data.category in ['recovery', 'endurance', 'tempo', 'sweetspot', 'threshold', 'vo2max', 'anaerobic']
-        && data.durationMin is number && data.durationMin >= 5 && data.durationMin <= 480
-        && data.tss is number && data.tss >= 1 && data.tss <= 600
-        && data.intensityFactor is number && data.intensityFactor >= 0.3 && data.intensityFactor <= 2.0
-        && (!('description' in data) || (data.description is string && data.description.size() <= 800))
-        && data.intervals is list && data.intervals.size() >= 1 && data.intervals.size() <= 40
-        && data.intervals[0] is map
-        && data.isCustom is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function canRead(userId) {
+      return isOwner(userId) || isCoach(userId);
     }
 
-    function isValidPlan(data, userId) {
-      return data.keys().hasAll(['ownerId', 'title', 'goal', 'weeksCount', 'frequencyPerWeek', 'startDate', 'ftpAtCreation', 'weightAtCreation', 'formLevel', 'includeTrex', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'title', 'goal', 'weeksCount', 'frequencyPerWeek', 'startDate', 'ftpAtCreation', 'weightAtCreation', 'formLevel', 'includeTrex', 'status', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && data.goal in ['ftp', 'gran_fondo', 'wyscig', 'gory', 'czasowka', 'baza']
-        && data.weeksCount is number && data.weeksCount >= 1 && data.weeksCount <= 24
-        && data.frequencyPerWeek is number && data.frequencyPerWeek >= 1 && data.frequencyPerWeek <= 7
-        && isValidDateString(data.startDate)
-        && data.ftpAtCreation is number && data.ftpAtCreation >= 50 && data.ftpAtCreation <= 800
-        && data.weightAtCreation is number && data.weightAtCreation >= 30 && data.weightAtCreation <= 250
-        && data.formLevel in ['poczatkujacy', 'sredniozaawansowany', 'zaawansowany', 'wyczynowy']
-        && data.includeTrex is bool
-        && data.status in ['active', 'archived']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function validId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isValidCalendarEvent(data, userId) {
-      return data.keys().hasAll(['ownerId', 'date', 'title', 'type', 'category', 'durationMin', 'targetTss', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'planId', 'date', 'title', 'type', 'category', 'workoutId', 'durationMin', 'targetTss', 'status', 'googleCalendarEventId', 'intervalsEventId', 'notes', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
-        && (!('planId' in data) || (data.planId is string && data.planId.size() <= 128))
-        && isValidDateString(data.date)
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && data.type in ['cycling', 'trex']
-        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
-        && (!('workoutId' in data) || (data.workoutId is string && data.workoutId.size() <= 128))
-        && data.durationMin is number && data.durationMin >= 5 && data.durationMin <= 480
-        && data.targetTss is number && data.targetTss >= 0 && data.targetTss <= 600
-        && data.status in ['planned', 'completed', 'skipped']
-        && (!('googleCalendarEventId' in data) || (data.googleCalendarEventId is string && data.googleCalendarEventId.size() <= 200))
-        && (!('intervalsEventId' in data) || (data.intervalsEventId is string && data.intervalsEventId.size() <= 128))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function validDate(d) {
+      return d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
-    function isValidTrexLog(data, userId) {
-      return data.keys().hasAll(['ownerId', 'exerciseId', 'exerciseName', 'bandColors', 'totalResistanceKg', 'sets', 'reps', 'completedDate', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'exerciseId', 'exerciseName', 'bandColors', 'totalResistanceKg', 'sets', 'reps', 'completedDate', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
-        && data.exerciseId is string && data.exerciseId.size() >= 1 && data.exerciseId.size() <= 80
-        && data.exerciseName is string && data.exerciseName.size() >= 1 && data.exerciseName.size() <= 140
-        && data.bandColors is list && data.bandColors.size() >= 1 && data.bandColors.size() <= 5
-        && data.bandColors[0] is string
-        && data.totalResistanceKg is number && data.totalResistanceKg >= 4 && data.totalResistanceKg <= 70
-        && data.sets is number && data.sets >= 1 && data.sets <= 12
-        && data.reps is number && data.reps >= 1 && data.reps <= 100
-        && isValidDateString(data.completedDate)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+    function str(v, maxLen) {
+      return v is string && v.size() <= maxLen;
     }
+
+    function num(v, lo, hi) {
+      return (v is int || v is float) && v >= lo && v <= hi;
+    }
+
+    function optNum(data, key, lo, hi) {
+      return !(key in data) || num(data[key], lo, hi);
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) || str(data[key], maxLen);
+    }
+
+    // Wspólne warunki zapisu dokumentu w gałęzi użytkownika.
+    function stamped(userId) {
+      return request.resource.data.ownerId == userId
+        && request.resource.data.updatedAt == request.time
+        && (resource == null || resource.data.ownerId == request.resource.data.ownerId);
+    }
+
+    // ---------- walidacja dokumentów ----------
+
+    function validProfile(d) {
+      return num(d.weightKg, 30, 250)
+        && num(d.ftpWatts, 50, 800)
+        && d.formLevel in ['poczatkujacy', 'sredniozaawansowany', 'zaawansowany', 'wyczynowy']
+        && d.primaryGoal in ['ftp', 'gran_fondo', 'wyscig', 'gory', 'czasowka', 'baza']
+        && num(d.weeklyFrequency, 0, 7)
+        && d.preferredDays is list && d.preferredDays.size() <= 7
+        && optStr(d, 'displayName', 120)
+        && optStr(d, 'email', 200)
+        && (!('gender' in d) || d.gender in ['mezczyzna', 'kobieta', 'inne'])
+        && optNum(d, 'heightCm', 100, 250)
+        && optNum(d, 'birthYear', 1920, 2020)
+        && optNum(d, 'maxHr', 100, 240)
+        && optNum(d, 'restingHr', 25, 130)
+        && optNum(d, 'vo2max', 15, 100);
+    }
+
+    function validHealthLog(d, logId) {
+      return validDate(d.date) && d.date == logId
+        && d.source in ['garmin_api', 'garmin_file', 'intervals_garmin']
+        && optNum(d, 'sleepHours', 0, 24)
+        && optNum(d, 'restingHr', 20, 200)
+        && optNum(d, 'hrvMs', 0, 400)
+        && optNum(d, 'steps', 0, 200000)
+        && optNum(d, 'weightKg', 30, 250);
+    }
+
+    function validWorkout(d) {
+      return str(d.title, 140) && d.title.size() >= 1
+        && num(d.durationMin, 1, 600)
+        && num(d.tss, 0, 1000)
+        && d.intervals is list && d.intervals.size() <= 200
+        && optStr(d, 'description', 4000);
+    }
+
+    function validPlan(d) {
+      return str(d.title, 140) && d.title.size() >= 1
+        && validDate(d.startDate)
+        && num(d.weeksCount, 1, 52)
+        && d.status in ['active', 'archived'];
+    }
+
+    function validEvent(d) {
+      return validDate(d.date)
+        && str(d.title, 200) && d.title.size() >= 1
+        && d.type in ['cycling', 'trex']
+        && str(d.category, 60)
+        && num(d.durationMin, 0, 1440)
+        && num(d.targetTss, 0, 1000)
+        && d.status in ['planned', 'completed', 'skipped']
+        && optStr(d, 'notes', 2000)
+        && optStr(d, 'intervalsDescription', 20000)
+        && (!('workoutSteps' in d) || (d.workoutSteps is list && d.workoutSteps.size() <= 300))
+        && (!('strengthExercises' in d) || (d.strengthExercises is list && d.strengthExercises.size() <= 40));
+    }
+
+    function validTrexLog(d) {
+      return str(d.exerciseId, 80) && str(d.exerciseName, 140)
+        && d.bandColors is list && d.bandColors.size() <= 5
+        && num(d.sets, 0, 20) && num(d.reps, 0, 200)
+        && validDate(d.completedDate);
+    }
+
+    function validShare(d, coachUid) {
+      return d.keys().hasOnly(['ownerId', 'coachUid', 'coachEmail', 'role', 'updatedAt'])
+        && d.coachUid == coachUid
+        && str(d.coachEmail, 200)
+        && d.role in ['view', 'edit'];
+    }
+
+    // ---------- ścieżki ----------
 
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
-      allow create: if isValidId(userId) && isOwner(userId)
-        && isValidProfile(incoming(), userId)
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(userId) && isOwner(userId)
-        && isValidProfile(incoming(), userId)
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'gender', 'heightCm', 'weightKg', 'birthYear', 'ftpWatts', 'maxHr', 'restingHr', 'vo2max', 'formLevel', 'primaryGoal', 'weeklyFrequency', 'preferredDays', 'autoSyncGoogleCalendar', 'updatedAt']);
+      // Profil zawodnika.
+      allow get: if validId(userId) && canRead(userId);
+      allow create, update: if validId(userId) && isOwner(userId) && stamped(userId) && validProfile(request.resource.data);
+      allow delete: if isOwner(userId);
 
       match /healthLogs/{logId} {
-        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId)
-          && isValidHealthLog(incoming(), userId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(logId) && isOwner(userId)
-          && isValidHealthLog(incoming(), userId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().date == existing().date
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time;
-        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow read: if canRead(userId);
+        allow create, update: if isOwner(userId) && stamped(userId) && validHealthLog(request.resource.data, logId);
+        allow delete: if isOwner(userId);
       }
 
       match /workouts/{workoutId} {
-        allow get: if isValidId(userId) && isValidId(workoutId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(workoutId) && isOwner(userId)
-          && isValidWorkout(incoming(), userId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(workoutId) && isOwner(userId)
-          && isValidWorkout(incoming(), userId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'durationMin', 'tss', 'intensityFactor', 'description', 'intervals', 'isCustom', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(workoutId) && isOwner(userId);
+        allow read: if canRead(userId);
+        allow create, update: if validId(workoutId) && isOwner(userId) && stamped(userId) && validWorkout(request.resource.data);
+        allow delete: if isOwner(userId);
       }
 
       match /plans/{planId} {
-        allow get: if isValidId(userId) && isValidId(planId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(planId) && isOwner(userId)
-          && isValidPlan(incoming(), userId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(planId) && isOwner(userId)
-          && isValidPlan(incoming(), userId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && (
-            (existing().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'updatedAt'])) ||
-            (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']))
-          );
-        allow delete: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+        allow read: if canRead(userId);
+        allow create, update: if validId(planId) && (isOwner(userId) || isEditingCoach(userId))
+          && stamped(userId) && validPlan(request.resource.data);
+        allow delete: if isOwner(userId) || isEditingCoach(userId);
       }
 
       match /calendarEvents/{eventId} {
-        allow get: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(eventId) && isOwner(userId)
-          && isValidCalendarEvent(incoming(), userId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(eventId) && isOwner(userId)
-          && isValidCalendarEvent(incoming(), userId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'title', 'category', 'workoutId', 'durationMin', 'targetTss', 'notes', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['googleCalendarEventId', 'intervalsEventId', 'updatedAt'])
-          );
-        allow delete: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+        allow read: if canRead(userId);
+        allow create, update: if validId(eventId) && (isOwner(userId) || isEditingCoach(userId))
+          && stamped(userId) && validEvent(request.resource.data);
+        allow delete: if isOwner(userId) || isEditingCoach(userId);
       }
 
       match /trexLogs/{logId} {
-        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId)
-          && isValidTrexLog(incoming(), userId)
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
-        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow read: if canRead(userId);
+        allow create, update: if validId(logId) && isOwner(userId) && stamped(userId) && validTrexLog(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      // Ustawienia i integracje (klucz Intervals.icu, Strava) — wyłącznie właściciel, także bez trenera.
+      match /private/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if docId in ['settings', 'integrations'] && isOwner(userId) && stamped(userId);
+      }
+
+      // Udostępnienia: zawodnik zarządza listą trenerów; trener widzi tylko własny wpis.
+      match /shares/{coachUid} {
+        allow get: if isOwner(userId) || (signedIn() && request.auth.uid == coachUid);
+        allow list: if isOwner(userId);
+        allow create, update: if validId(coachUid) && coachUid != userId && isOwner(userId)
+          && stamped(userId) && validShare(request.resource.data, coachUid);
+        allow delete: if isOwner(userId) || (signedIn() && request.auth.uid == coachUid);
       }
     }
   }

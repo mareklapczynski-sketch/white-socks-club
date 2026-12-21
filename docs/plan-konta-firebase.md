@@ -11,17 +11,17 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 > W repo jest konfiguracja starego projektu założonego automatycznie przez Google AI Studio (`gen-lang-client-…`). Zakładamy **nowy, własny projekt**.
 
 ### A1. Projekt
-- [ ] Wejść na **console.firebase.google.com** i zalogować się kontem Google, które ma być właścicielem.
-- [ ] **Utwórz projekt** → nazwa `white-socks-club`.
-- [ ] **Google Analytics: wyłączyć** (niepotrzebny, mniej obowiązków z RODO).
-- [ ] **Utwórz projekt**. Plan zostaje **Spark (bezpłatny)**, bez podpinania karty.
+- [x] Wejść na **console.firebase.google.com** i zalogować się kontem Google, które ma być właścicielem.
+- [x] **Utwórz projekt** → nazwa `white-socks-club`.
+- [x] **Google Analytics: wyłączyć** (niepotrzebny, mniej obowiązków z RODO).
+- [x] **Utwórz projekt**. Plan zostaje **Spark (bezpłatny)**, bez podpinania karty.
 
 ### A2. Logowanie (Authentication)
-- [ ] **Build → Authentication → Get started**.
-- [ ] **Sign-in method** → włączyć **Email/Password** (samo hasło, bez „Email link”).
-- [ ] **Sign-in method** → włączyć **Google** (e-mail wsparcia: swój).
-- [ ] **Settings → Authorized domains** → dodać `whitesocksclub.pl` (`localhost` zostaje — do testów).
-- [ ] **Templates** → język **polski**, nazwa nadawcy `White Socks Club` (maile weryfikacji i resetu hasła).
+- [x] **Build → Authentication → Get started**.
+- [x] **Sign-in method** → włączyć **Email/Password** (samo hasło, bez „Email link”).
+- [x] **Sign-in method** → włączyć **Google** (e-mail wsparcia: swój).
+- [x] **Settings → Authorized domains** → dodać `whitesocksclub.pl` (`localhost` zostaje — do testów).
+- [x] **Templates** → język **polski**, nazwa nadawcy `White Socks Club` (maile weryfikacji i resetu hasła).
 
 ### A3. Baza danych (Firestore)
 - [ ] **Build → Firestore Database → Create database**.
@@ -100,13 +100,13 @@ Stan na 18.12.2026. Odhaczaj `[x]` w miarę postępu.
 
 ## C. Decyzje przed startem
 
-- [ ] **C1. Wielu zawodników** — jak ma wyglądać relacja trener–zawodnik?
+- [x] **C1. Wielu zawodników** — **wybrane: b) własne konta + udostępnianie danych trenerowi** — jak ma wyglądać relacja trener–zawodnik?
   - a) każdy ma własne konto i widzi tylko swoje dane (najprościej),
   - b) jak a) + zawodnik może **udostępnić** dane trenerowi, który układa mu plan,
   - c) zostają też „zawodnicy bez konta” prowadzeni w koncie trenera (jak dziś).
-- [ ] **C2. Metody logowania:** e-mail + hasło i Google, czy tylko jedna?
-- [ ] **C3. Klucz API Intervals.icu:** zapisany na koncie (działa na każdym urządzeniu) czy tylko w przeglądarce (bezpieczniej, trzeba wpisać na każdym urządzeniu)?
-- [ ] **C4. Strava przez Cloudflare Worker:** zgoda na ten wariant (jedna aplikacja Strava dla WSC + wniosek o limit sportowców).
+- [x] **C2. Metody logowania:** **wybrane: e-mail + hasło i Google.** e-mail + hasło i Google, czy tylko jedna?
+- [x] **C3. Klucz API Intervals.icu:** **wybrane: na koncie (tylko właściciel).** zapisany na koncie (działa na każdym urządzeniu) czy tylko w przeglądarce (bezpieczniej, trzeba wpisać na każdym urządzeniu)?
+- [x] **C4. Strava przez Cloudflare Worker:** **wybrane: NIE — zostaje obecny tryb (każdy własna aplikacja API); dane aplikacji i tokeny Stravy zapisywane na koncie jak klucz Intervals. Etap 7 odpada.** zgoda na ten wariant (jedna aplikacja Strava dla WSC + wniosek o limit sportowców).
 
 ---
 
