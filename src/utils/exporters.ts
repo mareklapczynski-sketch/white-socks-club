@@ -1,4 +1,5 @@
 import { CalendarWorkoutEvent, TrainerWorkout } from '../types/training';
+import { exportWorkoutToFit } from './fitExport';
 
 export function exportWorkoutToZwo(workout: TrainerWorkout): string {
   const segmentsXml = workout.intervals
@@ -74,7 +75,32 @@ export function exportEventsToIcs(events: CalendarWorkoutEvent[]): string {
   return lines.join('\r\n');
 }
 
-export function triggerFileDownload(filename: string, content: string, mimeType: string): void {
+/** Nazwa pliku z tytułu treningu, bez polskich znaków. */
+function workoutFileName(title: string): string {
+  const base = title
+    .toLowerCase()
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return base || 'trening';
+}
+
+export function downloadWorkoutZwo(workout: TrainerWorkout): void {
+  triggerFileDownload(`${workoutFileName(workout.title)}.zwo`, exportWorkoutToZwo(workout), 'application/xml');
+}
+
+/** Plik .fit dla liczników; waty liczone z podanego FTP. */
+export function downloadWorkoutFit(workout: Pick<TrainerWorkout, 'title' | 'intervals'>, ftpWatts: number): void {
+  triggerFileDownload(
+    `${workoutFileName(workout.title)}.fit`,
+    exportWorkoutToFit(workout, ftpWatts),
+    'application/octet-stream'
+  );
+}
+
+export function triggerFileDownload(filename: string, content: BlobPart, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

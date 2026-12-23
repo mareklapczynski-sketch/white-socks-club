@@ -28,7 +28,7 @@ import {
 import { LibraryExerciseList } from './LibraryExerciseList';
 import { WorkoutChart } from './WorkoutChart';
 import { StrengthSessionGuide } from './StrengthSessionGuide';
-import { exportEventsToIcs, triggerFileDownload } from '../utils/exporters';
+import { downloadWorkoutFit, downloadWorkoutZwo, exportEventsToIcs, triggerFileDownload } from '../utils/exporters';
 
 interface CalendarPlannerViewProps {
   events: CalendarWorkoutEvent[];
@@ -1231,6 +1231,32 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                 Pominięty
               </button>
             </div>
+
+            {(() => {
+              if (selectedEvent.type !== 'cycling') return null;
+              const base = workouts.find((x) => x.id === selectedEvent.workoutId);
+              const intervals = selectedEvent.workoutSteps?.length ? selectedEvent.workoutSteps : base?.intervals;
+              if (!intervals?.length) return null;
+              const workout = {
+                ...(base || {}),
+                title: selectedEvent.title,
+                description: base?.description || selectedEvent.notes || '',
+                intervals,
+              } as TrainerWorkout;
+              return (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-ink-muted">Pobierz trening:</span>
+                  <button type="button" onClick={() => downloadWorkoutFit(workout, ftpWatts)} title="Plik na licznik (Garmin, Wahoo, Hammerhead)" className="btn-vl">
+                    <Download className="w-3.5 h-3.5" />
+                    .FIT
+                  </button>
+                  <button type="button" onClick={() => downloadWorkoutZwo(workout)} title="Plik do Zwifta" className="btn-vl">
+                    <Download className="w-3.5 h-3.5" />
+                    .ZWO
+                  </button>
+                </div>
+              );
+            })()}
 
             <div className="space-y-3">
               {selectedEvent.type === 'cycling' && (

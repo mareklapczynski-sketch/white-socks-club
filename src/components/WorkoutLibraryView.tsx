@@ -17,7 +17,7 @@ import {
 } from '../data/trainerWorkouts';
 import { TrainerWorkout, WorkoutCategory, WorkoutInterval } from '../types/training';
 import { MAX_WORKOUT_INTERVALS } from '../services/firestoreStore';
-import { exportWorkoutToZwo, triggerFileDownload } from '../utils/exporters';
+import { downloadWorkoutFit, downloadWorkoutZwo } from '../utils/exporters';
 import { ZoneProfile } from './charts/ZoneProfile';
 import { WorkoutChart } from './WorkoutChart';
 
@@ -265,13 +265,17 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  triggerFileDownload(
-                    `${w.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.zwo`,
-                    exportWorkoutToZwo(w),
-                    'application/xml'
-                  )
-                }
+                onClick={() => downloadWorkoutFit(w, ftpWatts)}
+                title="Pobierz plik .fit na licznik (Garmin, Wahoo, Hammerhead)"
+                className="btn-vl"
+              >
+                <Download className="w-4 h-4" />
+                .FIT
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadWorkoutZwo(w)}
+                title="Pobierz plik .zwo do Zwifta"
                 className="btn-vl"
               >
                 <Download className="w-4 h-4" />

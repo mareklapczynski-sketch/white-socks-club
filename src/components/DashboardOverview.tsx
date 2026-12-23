@@ -8,7 +8,7 @@ import {
   TrainerWorkout,
   TrainingPlan,
 } from '../types/training';
-import { exportWorkoutToZwo, triggerFileDownload } from '../utils/exporters';
+import { downloadWorkoutFit, downloadWorkoutZwo } from '../utils/exporters';
 import { ZoneProfile } from './charts/ZoneProfile';
 
 export type AppTabId =
@@ -165,7 +165,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   const name = (profile.displayName || 'Kolarz').split(' ')[0];
 
-  const handleZwo = () => {
+  const handleDownload = (format: 'fit' | 'zwo') => {
     if (!nextEvent || !nextIntervals) return;
     const workout = {
       ...(nextWorkout || {}),
@@ -173,8 +173,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       description: nextWorkout?.description || nextEvent.notes || '',
       intervals: nextIntervals,
     } as TrainerWorkout;
-    const file = nextEvent.title.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'trening';
-    triggerFileDownload(`${file}.zwo`, exportWorkoutToZwo(workout), 'application/xml');
+    if (format === 'fit') downloadWorkoutFit(workout, profile.ftpWatts);
+    else downloadWorkoutZwo(workout);
   };
 
   return (
@@ -276,14 +276,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     Oznacz ukończony
                   </button>
                   {nextEvent.type === 'cycling' && nextIntervals && nextIntervals.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleZwo}
-                      className="inline-flex items-center gap-2 h-10 px-4 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle"
-                    >
-                      <Download className="w-4 h-4" />
-                      Pobierz .ZWO
-                    </button>
+                    <>
+                      {(['fit', 'zwo'] as const).map((format) => (
+                        <button
+                          key={format}
+                          type="button"
+                          onClick={() => handleDownload(format)}
+                          className="inline-flex items-center gap-2 h-10 px-4 rounded-[10px] border border-line-strong bg-surface text-sm font-semibold cursor-pointer hover:bg-surface-subtle"
+                        >
+                          <Download className="w-4 h-4" />
+                          Pobierz .{format.toUpperCase()}
+                        </button>
+                      ))}
+                    </>
                   )}
                   {nextEvent.type === 'trex' && (
                     <button
