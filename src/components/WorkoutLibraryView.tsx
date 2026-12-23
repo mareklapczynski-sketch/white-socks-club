@@ -9,6 +9,7 @@ import {
   Save,
   Search,
   Trash2,
+  UploadCloud,
 } from 'lucide-react';
 import {
   computeZoneFromFtpPct,
@@ -27,6 +28,8 @@ interface WorkoutLibraryViewProps {
   onSaveWorkout: (workout: TrainerWorkout, isNew: boolean) => Promise<void>;
   onDeleteWorkout: (workoutId: string) => Promise<void>;
   onScheduleWorkout: (workout: TrainerWorkout, date: string) => Promise<void>;
+  /** Wysyła trening do kalendarza Intervals.icu na wybrany dzień. */
+  onSendToIntervals: (workout: TrainerWorkout, date: string) => Promise<void>;
 }
 
 const CATEGORIES: Array<{ id: 'all' | WorkoutCategory; label: string }> = [
@@ -78,6 +81,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
   onSaveWorkout,
   onDeleteWorkout,
   onScheduleWorkout,
+  onSendToIntervals,
 }) => {
   const [filterCat, setFilterCat] = useState<'all' | WorkoutCategory>('all');
   const [search, setSearch] = useState('');
@@ -85,6 +89,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
   const [editing, setEditing] = useState<TrainerWorkout | null>(null);
   const [isNewMode, setIsNewMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
   const [scheduleDate, setScheduleDate] = useState(todayLocal);
 
   const filtered = useMemo(() => {
@@ -491,7 +496,7 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2 lg:justify-end">
+            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
               <label htmlFor="schedule-date" className="sr-only lg:not-sr-only text-sm font-semibold text-ink-muted">
                 Zaplanuj na
               </label>
@@ -509,7 +514,25 @@ export const WorkoutLibraryView: React.FC<WorkoutLibraryViewProps> = ({
                 className="btn-vl-primary flex-1 lg:flex-none justify-center !h-12 lg:!h-10"
               >
                 <CalendarPlus className="w-4 h-4" />
-                Dodaj do kalendarza
+                <span>
+                  Dodaj<span className="hidden sm:inline"> do kalendarza</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setSending(true);
+                  try {
+                    await onSendToIntervals(w, scheduleDate);
+                  } finally {
+                    setSending(false);
+                  }
+                }}
+                disabled={!scheduleDate || sending}
+                className="btn-vl w-full lg:w-auto justify-center !h-12 lg:!h-10"
+              >
+                <UploadCloud className="w-4 h-4" />
+                {sending ? 'Wysyłam…' : 'Wyślij do Intervals.icu'}
               </button>
             </div>
           )}

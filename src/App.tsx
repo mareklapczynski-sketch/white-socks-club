@@ -675,6 +675,53 @@ export default function App() {
     }
   };
 
+  /**
+   * Wysyła trening z biblioteki do kalendarza Intervals.icu na wybrany dzień, a potem pobiera
+   * kalendarz, żeby trening był widoczny także tutaj. Ponowne wysłanie aktualizuje ten sam wpis.
+   */
+  const handleSendWorkoutToIntervals = async (workout: TrainerWorkout, date: string) => {
+    const uid = user.uid;
+    const res = await pushEventsToIntervalsIcu(
+      [
+        {
+          id: `lib_${workout.id}_${date}`,
+          ownerId: uid,
+          date,
+          title: workout.title,
+          type: 'cycling',
+          category: workout.category,
+          workoutId: workout.id,
+          durationMin: workout.durationMin,
+          targetTss: workout.tss,
+          status: 'planned',
+        },
+      ],
+      [workout]
+    );
+    if (!res.ok) {
+      showToast('err', res.error || 'Nie udało się wysłać treningu do Intervals.icu.');
+      return;
+    }
+    await handleSyncFromIntervals(true);
+    // Ten sam trening dodany wcześniej ręcznie na ten dzień zastępuje wersja z Intervals.icu.
+    const stored = await fetchCalendarEvents(uid);
+    if (res.eventIds?.some((id) => stored.some((e) => e.id === `icu_${id}`))) {
+      const copies = stored.filter(
+        (e) =>
+          e.workoutId === workout.id &&
+          e.date === date &&
+          e.status === 'planned' &&
+          e.source !== 'intervals' &&
+          !e.planId
+      );
+      if (copies.length > 0) {
+        const all = await applyCalendarChanges(uid, [], copies.map((e) => e.id));
+        if (getActiveAthleteId() === uid) setCalendarEvents(all);
+      }
+    }
+    showToast('ok', `Wysłano „${workout.title}” do Intervals.icu na ${date}.`);
+  };
+
   const handleSaveHealthLogs = async (logs: GarminDailyHealth[]) => {
     const saved = await saveHealthLogs(user.uid, logs);
     setHealthLogs((prev) => {
@@ -1054,6 +1101,7 @@ export default function App() {
             onSaveWorkout={handleSaveWorkout}
             onDeleteWorkout={handleDeleteWorkout}
             onScheduleWorkout={handleScheduleWorkout}
+            onSendToIntervals={handleSendWorkoutToIntervals}
           />
         ) : activeTab === 'ankieta' ? (
           <PlanSurveyView

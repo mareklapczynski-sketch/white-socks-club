@@ -256,7 +256,7 @@ export function mapIntervalsWorkouts(
 export async function pushEventsToIntervalsIcu(
   events: CalendarWorkoutEvent[],
   workouts: TrainerWorkout[]
-): Promise<{ ok: boolean; count: number; error?: string }> {
+): Promise<{ ok: boolean; count: number; error?: string; eventIds?: string[] }> {
   const payload = events
     .filter((ev) => ev.type === 'cycling' && ev.source !== 'intervals')
     .map((ev) => {
@@ -298,7 +298,7 @@ export async function pushEventsToIntervalsIcu(
         payload.map((ev) => ({
           ...ev,
           name: String(ev.name).slice(0, 140),
-          description: String(ev.description || '').slice(0, 1500),
+          description: String(ev.description || '').slice(0, 10000),
         }))
       ),
     });
@@ -311,7 +311,9 @@ export async function pushEventsToIntervalsIcu(
     return { ok: false, count: 0, error: `Intervals.icu: HTTP ${res.status} ${errText.slice(0, 200)}` };
   }
 
-  return { ok: true, count: payload.length };
+  const created = (await res.json().catch(() => [])) as Array<{ id?: number | string }>;
+  const eventIds = Array.isArray(created) ? created.filter((e) => e?.id != null).map((e) => String(e.id)) : [];
+  return { ok: true, count: payload.length, eventIds };
 }
 
 export function parseIntervalsCsv(csvText: string): IntervalsActivity[] {

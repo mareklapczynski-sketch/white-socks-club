@@ -25,6 +25,19 @@ ${segmentsXml}
 </workout_file>`;
 }
 
+/**
+ * Nazwa kroku bez fragmentów, które Intervals.icu odczytałby jako czas, moc, strefę lub kadencję
+ * (np. „Luz 30s”, „Over 105%”, „Baza Z2”, „Kadencja 105 rpm”).
+ */
+function intervalsStepLabel(label: string): string {
+  return label
+    .replace(/\([^)]*\d[^)]*\)/g, ' ')
+    .replace(/\d+(?:[.,]\d+)?\s*(?:%(?:\s*FTP)?|rpm\b|sek\b|min\b|s\b|m\b|h\b|w\b)/gi, ' ')
+    .replace(/\bZ\d\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function exportWorkoutToIntervalsDescription(workout: TrainerWorkout): string {
   return workout.intervals
     .map((seg) => {
@@ -32,7 +45,8 @@ export function exportWorkoutToIntervalsDescription(workout: TrainerWorkout): st
       const secs = seg.durationSec % 60;
       const durStr = secs === 0 ? `${mins}m` : `${mins > 0 ? `${mins}m` : ''}${secs}s`;
       const cad = seg.cadenceRpm ? ` ${seg.cadenceRpm}rpm` : '';
-      return `- ${seg.label} ${durStr} ${seg.powerPctFtp}%${cad}`;
+      const label = intervalsStepLabel(seg.label);
+      return `- ${label ? `${label} ` : ''}${durStr} ${seg.powerPctFtp}%${cad}`;
     })
     .join('\n');
 }
