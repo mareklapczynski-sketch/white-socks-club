@@ -18,6 +18,7 @@ import { MergedRide, RideSource, SOURCE_LABELS, sportLabel } from '../services/s
 import { ZoneProfile } from './charts/ZoneProfile';
 import { GoogleCalendarEventSummary } from '../services/googleCalendar';
 import { getPlanDay } from '../data/studio260Plan';
+import { getEventIntervals } from '../data/studio260Steps';
 import {
   CalendarWorkoutEvent,
   IntervalsActivity,
@@ -546,12 +547,9 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
               {ev.status === 'completed' ? 'Wykonany' : ev.status === 'skipped' ? 'Pominięty' : 'Zaplanowany'}
             </span>
           </div>
-          {ev.type === 'cycling' && ev.workoutSteps && ev.workoutSteps.length > 0 && (
-            <ZoneProfile intervals={ev.workoutSteps} height={56} />
-          )}
-          {ev.type === 'cycling' && !ev.workoutSteps?.length && ev.workoutId && (() => {
-            const w = workouts.find((x) => x.id === ev.workoutId);
-            return w ? <ZoneProfile intervals={w.intervals} height={56} /> : null;
+          {(() => {
+            const intervals = getEventIntervals(ev, workouts);
+            return intervals?.length ? <ZoneProfile intervals={intervals} height={56} /> : null;
           })()}
           {ev.completedActivity && (
             <p className="m-0 text-xs text-green-800 no-underline">
@@ -1235,12 +1233,12 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             {(() => {
               if (selectedEvent.type !== 'cycling') return null;
               const base = workouts.find((x) => x.id === selectedEvent.workoutId);
-              const intervals = selectedEvent.workoutSteps?.length ? selectedEvent.workoutSteps : base?.intervals;
+              const intervals = getEventIntervals(selectedEvent, workouts);
               if (!intervals?.length) return null;
               const workout = {
                 ...(base || {}),
                 title: selectedEvent.title,
-                description: base?.description || selectedEvent.notes || '',
+                description: base?.description || getPlanDay(selectedEvent.planDayId)?.summary || selectedEvent.notes || '',
                 intervals,
               } as TrainerWorkout;
               return (

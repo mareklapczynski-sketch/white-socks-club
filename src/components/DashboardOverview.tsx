@@ -8,6 +8,7 @@ import {
   TrainerWorkout,
   TrainingPlan,
 } from '../types/training';
+import { getEventIntervals } from '../data/studio260Steps';
 import { downloadWorkoutFit, downloadWorkoutZwo } from '../utils/exporters';
 import { ZoneProfile } from './charts/ZoneProfile';
 
@@ -129,10 +130,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     null;
   const nextWorkout = nextEvent?.workoutId ? workouts.find((w) => w.id === nextEvent.workoutId) : undefined;
   // Wykres tylko z kroków tej konkretnej jednostki – nigdy z przypadkowego treningu z bazy.
-  const nextIntervals =
-    nextEvent?.workoutSteps && nextEvent.workoutSteps.length > 0
-      ? nextEvent.workoutSteps
-      : nextWorkout?.intervals;
+  const nextIntervals = nextEvent ? getEventIntervals(nextEvent, workouts) : undefined;
 
   // Plan: numer tygodnia
   let planLine = 'Brak aktywnego planu';
